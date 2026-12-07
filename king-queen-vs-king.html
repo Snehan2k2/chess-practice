@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K+Q vs K</title>
+<style>
+  :root { --b: min(92vw, 92vh); --sq: calc(var(--b) / 8); }
+  html, body { margin: 0; height: 100%; background: #262421; }
+  body { display: flex; align-items: center; justify-content: center; overflow: hidden;
+         user-select: none; -webkit-user-select: none; }
+  #board { position: relative; width: var(--b); height: var(--b); display: grid;
+           grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+           box-shadow: 0 8px 32px rgba(0,0,0,.5); touch-action: none; cursor: pointer; }
+  .sq { position: relative; }
+  .l { background: #f0d9b5; }
+  .d { background: #b58863; }
+  .sq.last::before, .sq.sel::before, .sq.check::before { content: ""; position: absolute; inset: 0; }
+  .sq.last::before  { background: rgba(155,199,0,.41); }
+  .sq.sel::before   { background: rgba(20,85,30,.5); }
+  .sq.check::before { background: radial-gradient(circle, rgba(255,0,0,1) 0%, rgba(231,0,0,1) 25%, rgba(169,0,0,0) 89%, rgba(158,0,0,0) 100%); }
+  .sq.dot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%;
+                   transform: translate(-50%,-50%); border-radius: 50%; background: rgba(20,85,30,.5); }
+  .co { position: absolute; font: 600 calc(var(--sq) * .16)/1 system-ui, sans-serif; pointer-events: none; }
+  .co.f { right: 5%; bottom: 4%; }
+  .co.r { left: 5%; top: 4%; }
+  .l .co { color: #b58863; }
+  .d .co { color: #f0d9b5; }
+  .pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; z-index: 2; pointer-events: none;
+        transition: transform .2s ease; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+  .pc svg { width: 100%; height: 100%; display: block; }
+  .pc.drag { transition: none; z-index: 5; }
+  .pc.gone { display: none; }
+  #over { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column;
+          align-items: center; justify-content: center; gap: calc(var(--sq) * .15);
+          background: rgba(20,18,16,.72); color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+  #over.on { display: flex; }
+  #over .t { font-size: calc(var(--sq) * .5); font-weight: 700; }
+  #over .s { font-size: calc(var(--sq) * .26); opacity: .85; }
+  #over .h { font-size: calc(var(--sq) * .18); opacity: .55; margin-top: calc(var(--sq) * .2); }
+  #over .b { font-size: calc(var(--sq) * .24); color: #9be37a; }
+  #replay { margin-top: calc(var(--sq) * .15); padding: calc(var(--sq) * .1) calc(var(--sq) * .3);
+            font: 600 calc(var(--sq) * .22)/1 system-ui, sans-serif; color: #fff; background: #4a8a3a;
+            border: 0; border-radius: calc(var(--sq) * .1); cursor: pointer; }
+  #replay:hover { background: #5aa046; }
+  #tag { position: absolute; top: calc(var(--sq) * .12); left: 50%; transform: translateX(-50%); z-index: 9;
+         display: none; padding: calc(var(--sq) * .06) calc(var(--sq) * .2); border-radius: 999px;
+         background: rgba(0,0,0,.6); color: #fff; font: 600 calc(var(--sq) * .2)/1.2 system-ui, sans-serif;
+         pointer-events: none; white-space: nowrap; }
+  #tag.on { display: block; }
+</style>
+</head>
+<body>
+<div id="board"><div id="tag"></div><div id="over"><div class="t"></div><div class="s"></div><div class="b"></div><button id="replay">&#9654; Replay best line (P)</button><div class="h">click anywhere else for a new position &middot; R to retry this one</div></div></div>
+
+<!-- Piece shapes after Colin M.L. Burnett's chess set (CC BY-SA 3.0) -->
+<template id="t-king">
+  <svg viewBox="0 0 45 45"><g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5">
+    <path d="M22.5 6v6M19.5 9h6" fill="none"/>
+    <path d="M22.5 25c3-5 3-10 0-10s-3 5 0 10z"/>
+    <path d="M12 37c6 3 15 3 21 0v-6c3-3 8-8 5-13-4-6-12-3-15.5 6.5C19 15 11 12 7 18c-3 5 2 10 5 13z"/>
+    <path d="M12 31c6-3 15-3 21 0M12 34c6-2.5 15-2.5 21 0M12 37c6-2 15-2 21 0" fill="none"/>
+  </g></svg>
+</template>
+<template id="t-queen">
+  <svg viewBox="0 0 45 45"><g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5">
+    <circle cx="6" cy="12" r="2.5"/><circle cx="14" cy="9" r="2.5"/><circle cx="22.5" cy="8" r="2.5"/>
+    <circle cx="31" cy="9" r="2.5"/><circle cx="39" cy="12" r="2.5"/>
+    <path d="M9 26c8.5-2 19-2 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5z"/>
+    <path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/>
+    <path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none"/>
+  </g></svg>
+</template>
+
+<script>
+"use strict";
+/* ================================================================
+   Perfect-play engine: a full KQ-vs-K tablebase built at page load
+   by retrograde analysis. Every position gets its exact distance to
+   mate (in plies), so the defending king always picks the move that
+   delays mate the longest.
+   Squares: 0..63, sq = rank*8 + file (a1 = 0, h8 = 63).
+   Position index: (wk << 12) | (wq << 6) | bk.
+   ================================================================ */
+const ADJ = [];
+for (let s = 0; s < 64; s++) {
+  const a = [], r = s >> 3, f = s & 7;
+  for (let dr = -1; dr <= 1; dr++) for (let df = -1; df <= 1; df++) {
+    if (!dr && !df) continue;
+    const rr = r + dr, ff = f + df;
+    if (rr >= 0 && rr < 8 && ff >= 0 && ff < 8) a.push(rr * 8 + ff);
+  }
+  ADJ.push(a);
+}
+const adj = (a, b) => a !== b && Math.abs((a >> 3) - (b >> 3)) <= 1 && Math.abs((a & 7) - (b & 7)) <= 1;
+
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const RAYS = [];          // RAYS[sq][dir] = squares walking outward from sq
+const LINE = new Int8Array(4096).fill(-1); // LINE[q*64+t] = dir from q to t, or -1
+for (let s = 0; s < 64; s++) {
+  RAYS.push(DIRS.map(([dr, df], d) => {
+    const a = [];
+    let r = (s >> 3) + dr, f = (s & 7) + df;
+    while (r >= 0 && r < 8 && f >= 0 && f < 8) { const t = r * 8 + f; a.push(t); LINE[s * 64 + t] = d; r += dr; f += df; }
+    return a;
+  }));
+}
+// Does a queen on q attack t, given one blocking piece on b?
+function att(q, t, b) {
+  const d = LINE[q * 64 + t];
+  if (d < 0) return false;
+  for (const s of RAYS[q][d]) { if (s === t) return true; if (s === b) return false; }
+  return false;
+}
+const I = (wk, wq, bk) => (wk << 12) | (wq << 6) | bk;
+
+// Black king moves. The king's own square is vacated, so the queen x-rays through it.
+function blackMoves(wk, wq, bk) {
+  const m = []; let cap = false;
+  for (const t of ADJ[bk]) {
+    if (t === wk || adj(t, wk)) continue;
+    if (t === wq) { cap = true; continue; }   // undefended queen can be taken
+    if (att(wq, t, wk)) continue;
+    m.push(t);
+  }
+  return { m, cap };
+}
+
+// W[i]: white to move, plies to mate (-1 = not a win / illegal)
+// B[i]: black to move, plies to mate (0 = checkmated, -2 = draw, -1 = unresolved)
+const W = new Int8Array(262144).fill(-1);
+const B = new Int8Array(262144).fill(-1);
+const C = new Uint8Array(262144);  // black moves not yet proven losing
+(function build() {
+  let fr = [];
+  for (let wk = 0; wk < 64; wk++) for (let wq = 0; wq < 64; wq++) for (let bk = 0; bk < 64; bk++) {
+    if (wk === wq || wq === bk || wk === bk || adj(wk, bk)) continue;
+    const i = I(wk, wq, bk), { m, cap } = blackMoves(wk, wq, bk);
+    if (cap) B[i] = -2;
+    else if (!m.length) { if (att(wq, bk, wk)) { B[i] = 0; fr.push(i); } else B[i] = -2; }
+    else C[i] = m.length;
+  }
+  for (let n = 0; fr.length; n += 2) {
+    const fw = [];
+    for (const i of fr) {                       // white un-moves into lost-for-black positions
+      const wk = i >> 12, wq = (i >> 6) & 63, bk = i & 63;
+      for (const s of ADJ[wk]) {
+        if (s === wq || s === bk || adj(s, bk) || att(wq, bk, s)) continue;
+        const j = I(s, wq, bk); if (W[j] < 0) { W[j] = n + 1; fw.push(j); }
+      }
+      for (const ray of RAYS[wq]) for (const s of ray) {
+        if (s === wk || s === bk) break;
+        if (att(s, bk, wk)) continue;
+        const j = I(wk, s, bk); if (W[j] < 0) { W[j] = n + 1; fw.push(j); }
+      }
+    }
+    fr = [];
+    for (const j of fw) {                       // black un-moves: lost once every reply loses
+      const wk = j >> 12, wq = (j >> 6) & 63, bk = j & 63;
+      for (const s of ADJ[bk]) {
+        if (s === wk || s === wq || adj(s, wk)) continue;
+        const p = I(wk, wq, s);
+        if (B[p] === -1 && --C[p] === 0) { B[p] = n + 2; fr.push(p); }
+      }
+    }
+  }
+})();
+
+function bestBlack(wk, wq, bk) {
+  const { m, cap } = blackMoves(wk, wq, bk);
+  if (cap) return wq;
+  let best = -1, opts = [];
+  for (const t of m) {
+    let v = W[I(wk, wq, t)]; if (v < 0) v = 127;
+    if (v > best) { best = v; opts = [t]; } else if (v === best) opts.push(t);
+  }
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+
+// Start positions: white to move, mate needs at least 7 moves with best play.
+const MIN_PLIES = 13;
+const STARTS = [];
+for (let i = 0; i < 262144; i++) if (W[i] >= MIN_PLIES) STARTS.push(i);
+
+/* ================================ UI ================================ */
+const board = document.getElementById('board');
+const over = document.getElementById('over');
+const sqEl = [];
+for (let row = 0; row < 8; row++) for (let f = 0; f < 8; f++) {
+  const s = (7 - row) * 8 + f, d = document.createElement('div');
+  d.className = 'sq ' + ((row + f) % 2 ? 'd' : 'l');
+  if (row === 7) d.insertAdjacentHTML('beforeend', `<span class="co f">${'abcdefgh'[f]}</span>`);
+  if (f === 0) d.insertAdjacentHTML('beforeend', `<span class="co r">${8 - row}</span>`);
+  sqEl[s] = d; board.insertBefore(d, over);
+}
+function mkPiece(tpl, fill, stroke) {
+  const el = document.createElement('div');
+  el.className = 'pc';
+  el.innerHTML = document.getElementById(tpl).innerHTML;
+  const g = el.querySelector('g'); g.setAttribute('fill', fill); g.setAttribute('stroke', stroke);
+  // inner detail lines: dark on white pieces, light on black pieces (the king's cross sits outside the body, so it stays dark)
+  el.querySelectorAll('path[fill="none"]').forEach((p, k) =>
+    p.setAttribute('stroke', fill === '#fff' || (tpl === 't-king' && k === 0) ? '#000' : '#ececec'));
+  board.appendChild(el); return el;
+}
+const P = { wk: mkPiece('t-king', '#fff', '#000'), wq: mkPiece('t-queen', '#fff', '#000'), bk: mkPiece('t-king', '#000', '#000') };
+
+let G, sel = -1, drag = null;
+
+function newGame(idx) {
+  stopTimers();
+  const i = idx ?? STARTS[Math.floor(Math.random() * STARTS.length)];
+  G = { wk: i >> 12, wq: (i >> 6) & 63, bk: i & 63, start: i, moves: 0, last: null, busy: false, over: false, line: null };
+  sel = -1; over.classList.remove('on'); tag.classList.remove('on'); render();
+}
+
+function place(el, s) {
+  el.style.transform = `translate(${(s & 7) * 100}%, ${(7 - (s >> 3)) * 100}%)`;
+}
+function targets(s) {
+  const { wk, wq, bk } = G, t = [];
+  if (s === wk) for (const x of ADJ[wk]) { if (x !== wq && x !== bk && !adj(x, bk)) t.push(x); }
+  if (s === wq) for (const ray of RAYS[wq]) for (const x of ray) { if (x === wk || x === bk) break; t.push(x); }
+  return t;
+}
+function render() {
+  place(P.wk, G.wk); place(P.bk, G.bk);
+  if (G.wq >= 0) { P.wq.classList.remove('gone'); place(P.wq, G.wq); } else P.wq.classList.add('gone');
+  const tg = sel >= 0 ? targets(sel) : [];
+  const inCheck = G.wq >= 0 && att(G.wq, G.bk, G.wk);
+  for (let s = 0; s < 64; s++) {
+    const c = sqEl[s].classList;
+    c.toggle('last', !!G.last && (G.last[0] === s || G.last[1] === s));
+    c.toggle('sel', s === sel);
+    c.toggle('dot', tg.includes(s));
+    c.toggle('check', inCheck && s === G.bk);
+  }
+}
+
+// Best white moves from (wk, wq, bk): the ones that leave the fewest plies to mate.
+function bestWhite(wk, wq, bk) {
+  let v = 127, opts = [];
+  const consider = (f, t, x) => {
+    if (x < 0) return;                       // stalemate / draw is never "best"
+    if (x < v) { v = x; opts = [[f, t]]; } else if (x === v) opts.push([f, t]);
+  };
+  for (const x of ADJ[wk]) if (x !== wq && x !== bk && !adj(x, bk)) consider(wk, x, B[I(x, wq, bk)]);
+  for (const ray of RAYS[wq]) for (const x of ray) { if (x === wk || x === bk) break; consider(wq, x, B[I(wk, x, bk)]); }
+  return { opts, v };
+}
+
+// The perfect game from start index i: white mates as fast as possible, black resists as long as possible.
+// Returns a list of [from, to] plies. Computed once per game so every replay shows the same line.
+function bestLine(i) {
+  let wk = i >> 12, wq = (i >> 6) & 63, bk = i & 63;
+  const line = [];
+  for (;;) {
+    const { opts, v } = bestWhite(wk, wq, bk);
+    const [f, t] = opts[Math.floor(Math.random() * opts.length)];
+    if (f === wk) wk = t; else wq = t;
+    line.push([f, t]);
+    if (v === 0) return line;                // that move was mate
+    const b = bestBlack(wk, wq, bk);
+    line.push([bk, b]); bk = b;
+  }
+}
+
+// ---- replay of the best line ----
+const tag = document.getElementById('tag');
+const STEP_MS = 650;
+let demoTimer = null, endTimers = [];
+function stopTimers() {
+  clearInterval(demoTimer); demoTimer = null;
+  endTimers.forEach(clearTimeout); endTimers = [];
+}
+function setPly(k) {                         // put the board at the position after k plies of the line
+  const i = G.start; G.wk = i >> 12; G.wq = (i >> 6) & 63; G.bk = i & 63; G.last = null;
+  for (let j = 0; j < k; j++) {
+    const [f, t] = G.line[j];
+    if (f === G.wk) G.wk = t; else if (f === G.wq) G.wq = t; else G.bk = t;
+    G.last = [f, t];
+  }
+  const n = Math.ceil(k / 2), total = Math.ceil(G.line.length / 2);
+  tag.textContent = k === 0 ? `Best line · mate in ${total}` : `Best line · move ${n} of ${total}`;
+  render();
+}
+function playLine() {
+  stopTimers();
+  over.classList.remove('on'); tag.classList.add('on'); sel = -1;
+  let k = 0; setPly(0);
+  demoTimer = setInterval(() => {
+    if (++k <= G.line.length) setPly(k);
+    if (k >= G.line.length) { clearInterval(demoTimer); demoTimer = null; endTimers.push(setTimeout(finishLine, 900)); }
+  }, STEP_MS);
+}
+function finishLine() {                      // also used to skip: jump to the final mate and show the result again
+  stopTimers();
+  setPly(G.line.length); tag.classList.remove('on'); over.classList.add('on');
+}
+const inDemo = () => tag.classList.contains('on');
+
+function end(title, sub, withLine) {
+  G.over = true;
+  over.querySelector('.t').textContent = title;
+  over.querySelector('.s').textContent = sub;
+  const rp = document.getElementById('replay');
+  if (withLine) {
+    G.line = bestLine(G.start);
+    over.querySelector('.b').textContent = `Perfect play mates in ${Math.ceil(G.line.length / 2)}`;
+    rp.style.display = '';
+    endTimers.push(setTimeout(() => over.classList.add('on'), 450));
+    endTimers.push(setTimeout(playLine, 2200));   // show the best line once, automatically
+  } else {
+    over.querySelector('.b').textContent = '';
+    rp.style.display = 'none';
+    endTimers.push(setTimeout(() => over.classList.add('on'), 450));
+  }
+}
+
+function userMove(from, to) {
+  if (from === G.wk) G.wk = to; else G.wq = to;
+  G.last = [from, to]; G.moves++; sel = -1;
+  const best = (W[G.start] + 1) / 2;
+  const { m, cap } = blackMoves(G.wk, G.wq, G.bk);
+  if (!cap && !m.length) {
+    render();
+    if (att(G.wq, G.bk, G.wk))
+      end('Checkmate', G.moves === best ? `${G.moves} moves — perfect!` : `${G.moves} moves (best possible: ${best})`, true);
+    else end('Stalemate', 'Draw', true);
+    return;
+  }
+  if (G.moves >= 50) { render(); end('Draw', '50-move rule', false); return; }
+  G.busy = true; render();
+  setTimeout(() => {
+    const t = bestBlack(G.wk, G.wq, G.bk), from = G.bk;
+    if (t === G.wq) G.wq = -1;
+    G.bk = t; G.last = [from, t]; G.busy = false; render();
+    if (G.wq < 0) end('Queen lost', 'Draw', false);
+  }, 350);
+}
+
+function sqAt(e) {
+  const r = board.getBoundingClientRect();
+  const f = Math.floor((e.clientX - r.left) / r.width * 8), row = Math.floor((e.clientY - r.top) / r.height * 8);
+  return f < 0 || f > 7 || row < 0 || row > 7 ? -1 : (7 - row) * 8 + f;
+}
+document.getElementById('replay').addEventListener('pointerdown', e => { e.stopPropagation(); playLine(); });
+board.addEventListener('pointerdown', e => {
+  if (G.over && inDemo()) { finishLine(); return; }   // click during the replay skips to its end
+  if (G.over) { newGame(); return; }
+  if (G.busy || e.button > 0) return;
+  const s = sqAt(e);
+  if (sel >= 0 && targets(sel).includes(s)) { userMove(sel, s); return; }
+  if (s === G.wk || s === G.wq) {
+    sel = s; render();
+    drag = { el: s === G.wk ? P.wk : P.wq, from: s, x: e.clientX, y: e.clientY, moved: false };
+    board.setPointerCapture(e.pointerId);
+  } else { sel = -1; render(); }
+});
+board.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+  drag.moved = true;
+  const r = board.getBoundingClientRect(), half = r.width / 16;
+  drag.el.classList.add('drag');
+  drag.el.style.transform = `translate(${e.clientX - r.left - half}px, ${e.clientY - r.top - half}px)`;
+});
+board.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved) return;
+  const s = sqAt(e);
+  if (s !== d.from && targets(d.from).includes(s)) userMove(d.from, s); else render();
+  void d.el.offsetWidth; d.el.classList.remove('drag');
+});
+addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') newGame(G.start);
+  if (e.key === 'n' || e.key === 'N') newGame();
+  if ((e.key === 'p' || e.key === 'P') && G.line) playLine();
+});
+
+newGame();
+</script>
+</body>
+</html>
