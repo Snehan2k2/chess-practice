@@ -18,11 +18,15 @@ No install and no chess engine: each drill is a single HTML file you open in you
    ```
 2. You play White. Click a piece and then a square, or drag it. Dots show where it can go.
 3. The game ends on **checkmate**, **stalemate** (a draw), **losing your queen/rook**, or **50 moves** without mate.
-4. After a checkmate or stalemate, the board replays the **perfect game** from your starting position, so you can compare.
+4. After a checkmate or stalemate, pick a replay of your starting position to compare with:
+   - **Engine line**: the fastest possible mate.
+   - **Human technique**: how a strong player would do it, using the standard methods
+     (shrink the box around the king, bring your own king up, then mate). Each move shows why it was played.
 
 | Key / click | Does |
 |---|---|
-| **P** or ▶ button | Replay the perfect game again |
+| **E** or green button | Replay the engine line |
+| **H** or blue button | Replay the human technique |
 | **R** | Retry the same position |
 | **N**, or click the board after a game | New position |
 
@@ -34,6 +38,25 @@ When the page loads (in about 0.2 seconds), it starts from every checkmate and w
 position with exactly how many moves are left until mate. On its turn, the black king looks at its options and picks
 the one where mate is furthest away. There is no guessing involved, so its defence can't be beaten.
 This kind of complete table is called an *endgame tablebase*.
+
+## How the human technique is played
+
+The **box** is the area the black king can still walk in. Your queen or rook fences it in.
+
+**King + Queen**
+1. Shrink the box with the queen alone. The classic pattern: keep the queen a knight's move away from the king and
+   follow it. Your king waits (it only helps if the queen has nothing useful to do).
+2. Once the king is stuck on the edge, the queen stops moving, or it's stalemate.
+3. Now bring your king up, then mate on the edge.
+
+**King + Rook** (the "box method")
+1. Cut the king off with the rook, on the far side from your own king.
+2. Shrink the box, but only if the rook stays safe: protected by your king, or 3+ squares from the black king.
+3. If the box can't shrink, bring your king closer.
+4. If the black king attacks the rook, move it to the far end of the same line. The box stays the same.
+
+**Both**: walk the king the short way (diagonal steps count as one), always play a mate you can see within 4 moves, never hang your piece, never stalemate, and don't repeat
+a position. The page checks the mates, hanging and stalemate with the table, like a strong player who sees them.
 
 ---
 

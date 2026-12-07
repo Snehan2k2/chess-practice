@@ -39,10 +39,13 @@
   #over .s { font-size: calc(var(--sq) * .26); opacity: .85; }
   #over .h { font-size: calc(var(--sq) * .18); opacity: .55; margin-top: calc(var(--sq) * .2); }
   #over .b { font-size: calc(var(--sq) * .24); color: #9be37a; }
-  #replay { margin-top: calc(var(--sq) * .15); padding: calc(var(--sq) * .1) calc(var(--sq) * .3);
-            font: 600 calc(var(--sq) * .22)/1 system-ui, sans-serif; color: #fff; background: #4a8a3a;
-            border: 0; border-radius: calc(var(--sq) * .1); cursor: pointer; }
-  #replay:hover { background: #5aa046; }
+  #over .btns { display: flex; flex-direction: column; gap: calc(var(--sq) * .12); margin-top: calc(var(--sq) * .15); }
+  .rp { padding: calc(var(--sq) * .1) calc(var(--sq) * .3);
+        font: 600 calc(var(--sq) * .22)/1 system-ui, sans-serif; color: #fff; background: #4a8a3a;
+        border: 0; border-radius: calc(var(--sq) * .1); cursor: pointer; }
+  .rp:hover { background: #5aa046; }
+  .rp.human { background: #3a6a9a; }
+  .rp.human:hover { background: #4a7fb5; }
   #tag { position: absolute; top: calc(var(--sq) * .12); left: 50%; transform: translateX(-50%); z-index: 9;
          display: none; padding: calc(var(--sq) * .06) calc(var(--sq) * .2); border-radius: 999px;
          background: rgba(0,0,0,.6); color: #fff; font: 600 calc(var(--sq) * .2)/1.2 system-ui, sans-serif;
@@ -51,7 +54,7 @@
 </style>
 </head>
 <body>
-<div id="board"><div id="tag"></div><div id="over"><div class="t"></div><div class="s"></div><div class="b"></div><button id="replay">&#9654; Replay best line (P)</button><div class="h">click anywhere else for a new position &middot; R to retry this one</div></div></div>
+<div id="board"><div id="tag"></div><div id="over"><div class="t"></div><div class="s"></div><div class="btns"><button class="rp" id="rp-engine"></button><button class="rp human" id="rp-human"></button></div><div class="h">click anywhere else for a new position &middot; R to retry this one</div></div></div>
 
 <!-- Piece shapes after Colin M.L. Burnett's chess set (CC BY-SA 3.0) -->
 <template id="t-king">
@@ -177,6 +180,128 @@ function bestBlack(wk, wq, bk) {
   return opts[Math.floor(Math.random() * opts.length)];
 }
 
+/* ---------------- Human technique ----------------
+   The way strong players are taught to play this ending, written as rules.
+   For each white move, in order of importance:
+   1. Mate in 1, or a forced mate within 4 moves? Play it (strong players calculate that far).
+   2. Never leave the piece hanging, never stalemate (checked with the table).
+   3. Queen only, in phases: phase 1, only the queen moves until the king is fenced onto an edge
+      (if the queen has nothing useful to do, the king helps); phase 2, the queen stays and the king walks up.
+   4. Don't repeat a position.
+   5. Rook only: keep your own king outside the box (cut the black king off on the far side from your king).
+   6. Rook only: when moving the rook, put it where the king can't chase it (protected, or 3+ squares away).
+   7. Shrink the box: the area the black king can still walk in.
+   8. If the box can't shrink, bring the king closer.
+   9. Style: queen a knight's move from the king / rook far from the king.
+   10. Among moves that are equally natural, the faster one.
+   ------------------------------------------------- */
+const HORIZON = 6;                          // plies: sees forced mates up to 4 moves deep
+const PIECE = 'Queen';
+const PHASED = true;                        // queen fences the king onto an edge first, then the king walks up
+const BOX_KING = true;                      // squares the white king guards also count as box walls
+const INSIDE = () => 0;                     // rook-only rule
+const RISKY = () => 0;                      // rook-only rule
+function STYLE(wk, wp, bk) {                // 0 = queen a knight's move from the king (the classic pattern)
+  const dr = Math.abs((wp >> 3) - (bk >> 3)), df = Math.abs((wp & 7) - (bk & 7));
+  return (dr === 1 && df === 2) || (dr === 2 && df === 1) ? 0 : 1;
+}
+// The box: squares the black king can still walk to (flood fill around the squares the piece attacks).
+// BOX_KING: whether squares guarded by the white king also count as walls.
+function boxSize(wk, wp, bk) {
+  const seen = new Uint8Array(64), st = [bk];
+  seen[bk] = 1; let n = 0;
+  while (st.length) {
+    const s = st.pop(); n++;
+    for (const t of ADJ[s]) {
+      if (seen[t]) continue;
+      seen[t] = 1;
+      if (t === wk || t === wp || (BOX_KING && adj(t, wk)) || att(wp, t, wk)) continue;
+      st.push(t);
+    }
+  }
+  return n;
+}
+// Squares the black king can walk in, fenced by the piece's lines only (the white king doesn't count).
+function fenceCells(wk, wp, bk) {
+  const seen = new Uint8Array(64), st = [bk], out = [];
+  seen[bk] = 1;
+  while (st.length) {
+    const s = st.pop(); out.push(s);
+    for (const t of ADJ[s]) {
+      if (seen[t]) continue;
+      seen[t] = 1;
+      if (t === wk || t === wp || att(wp, t, wk)) continue;
+      st.push(t);
+    }
+  }
+  return out;
+}
+// Is the black king fenced onto one edge line (all its squares on the same edge rank or file)?
+const onEdge = c => [0, 7].some(e => c.every(s => (s >> 3) === e) || c.every(s => (s & 7) === e));
+const dist = (a, b) => {                  // king steps (a diagonal step counts as 1); rows+columns as a tie-break
+  const dr = Math.abs((a >> 3) - (b >> 3)), df = Math.abs((a & 7) - (b & 7));
+  return Math.max(dr, df) * 16 + dr + df;
+};
+function whiteMoves(wk, wp, bk) {
+  const out = [];
+  for (const x of ADJ[wk]) if (x !== wp && x !== bk && !adj(x, bk)) out.push([wk, x]);
+  for (const ray of RAYS[wp]) for (const x of ray) { if (x === wk || x === bk) break; out.push([wp, x]); }
+  return out;
+}
+const lessKey = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+
+function humanMove(wk, wp, bk, seen) {
+  const box0 = boxSize(wk, wp, bk);
+  // PHASED (queen): phase 1 = only the piece moves until the king is fenced onto an edge,
+  // phase 2 = the piece stays and only the king moves (without breaking the fence).
+  const fence0 = fenceCells(wk, wp, bk), phase = PHASED ? (onEdge(fence0) ? 2 : 1) : 0;
+  const pick = strict => {
+  let best = null, bestKey = null;
+  for (const [f, t] of whiteMoves(wk, wp, bk)) {
+    const nk = f === wk ? t : wk, np = f === wp ? t : wp, p = I(nk, np, bk), b = B[p];
+    if (b < 0) continue;                                   // hangs the piece or stalemates
+    if (strict && b > HORIZON) {                           // a seen mate overrides the phase
+      if (phase === 1 && f !== wp) continue;
+      if (phase === 2 && (f !== wk || fenceCells(nk, np, bk).length > fence0.length)) continue;
+    }
+    const box = boxSize(nk, np, bk);
+    const key = [b <= HORIZON ? b : 99, seen.has(p) ? 1 : 0, INSIDE(nk, np, bk), f === wp ? RISKY(nk, np, bk) : 0, box, dist(nk, bk), STYLE(nk, np, bk), b];
+    if (!bestKey || lessKey(key, bestKey)) { best = { f, t, b, box }; bestKey = key; }
+  }
+  return best;
+  };
+  let best = phase ? pick(true) : null;
+  // Phase 1, but the queen has nothing useful (can't shrink the box or follow the king): bring the king instead.
+  if (best && phase === 1 && best.b > HORIZON && best.box >= box0 && STYLE(wk, best.t, bk) !== 0) best = null;
+  if (!best) best = pick(false);                         // fall back to any move if the phase allows none
+  const hanging = adj(wp, bk) && !adj(wp, wk);
+  best.why = best.b === 0 ? 'Checkmate'
+    : best.b === 2 ? 'Sets up mate next move'
+    : best.b <= HORIZON ? `Forces mate in ${best.b / 2 + 1}`
+    : best.f === wk ? (phase === 1 ? 'Queen can\'t push alone: bring the king' : 'Bring the king closer')
+    : best.box < box0 ? 'Shrink the box'
+    : PHASED && STYLE(wk, best.t, bk) === 0 ? 'Follow the king (knight\'s move)'
+    : hanging ? `${PIECE} steps away, keeping the box`
+    : 'Waiting move';
+  return best;
+}
+// The human-technique game from start index i, against the same perfect defence.
+// Each white ply is [from, to, why]; black plies are [from, to].
+function humanLine(i) {
+  let wk = i >> 12, wp = (i >> 6) & 63, bk = i & 63;
+  const line = [], seen = new Set();
+  for (let guard = 0; guard < 200; guard++) {
+    const m = humanMove(wk, wp, bk, seen);
+    if (m.f === wk) wk = m.t; else wp = m.t;
+    line.push([m.f, m.t, m.why]);
+    seen.add(I(wk, wp, bk));
+    if (m.b === 0) return line;
+    const b = bestBlack(wk, wp, bk);
+    line.push([bk, b]); bk = b;
+  }
+  return null;
+}
+
 // Start positions: white to move, mate needs at least 7 moves with best play.
 const MIN_PLIES = 13;
 const STARTS = [];
@@ -210,7 +335,7 @@ let G, sel = -1, drag = null;
 function newGame(idx) {
   stopTimers();
   const i = idx ?? STARTS[Math.floor(Math.random() * STARTS.length)];
-  G = { wk: i >> 12, wq: (i >> 6) & 63, bk: i & 63, start: i, moves: 0, last: null, busy: false, over: false, line: null };
+  G = { wk: i >> 12, wq: (i >> 6) & 63, bk: i & 63, start: i, moves: 0, last: null, busy: false, over: false, line: null, lines: null };
   sel = -1; over.classList.remove('on'); tag.classList.remove('on'); render();
 }
 
@@ -265,7 +390,7 @@ function bestLine(i) {
   }
 }
 
-// ---- replay of the best line ----
+// ---- replay of the engine line or the human-technique line ----
 const tag = document.getElementById('tag');
 const STEP_MS = 650;
 let demoTimer = null, endTimers = [];
@@ -281,11 +406,15 @@ function setPly(k) {                         // put the board at the position af
     G.last = [f, t];
   }
   const n = Math.ceil(k / 2), total = Math.ceil(G.line.length / 2);
-  tag.textContent = k === 0 ? `Best line · mate in ${total}` : `Best line · move ${n} of ${total}`;
+  const why = k > 0 ? G.line[k % 2 ? k - 1 : k - 2][2] : '';   // reason for the latest white move (human line only)
+  tag.textContent = k === 0 ? `${G.lineName} · mate in ${total}`
+    : `${G.lineName} · move ${n} of ${total}` + (why ? ` · ${why}` : '');
   render();
 }
-function playLine() {
+function playLine(kind) {                   // kind: 'engine' or 'human'
+  if (!G.lines || !G.lines[kind]) return;
   stopTimers();
+  G.line = G.lines[kind]; G.lineName = kind === 'human' ? 'Human technique' : 'Engine line';
   over.classList.remove('on'); tag.classList.add('on'); sel = -1;
   let k = 0; setPly(0);
   demoTimer = setInterval(() => {
@@ -295,7 +424,8 @@ function playLine() {
 }
 function finishLine() {                      // also used to skip: jump to the final mate and show the result again
   stopTimers();
-  setPly(G.line.length); tag.classList.remove('on'); over.classList.add('on');
+  if (G.line) setPly(G.line.length);
+  tag.classList.remove('on'); over.classList.add('on');
 }
 const inDemo = () => tag.classList.contains('on');
 
@@ -303,18 +433,19 @@ function end(title, sub, withLine) {
   G.over = true;
   over.querySelector('.t').textContent = title;
   over.querySelector('.s').textContent = sub;
-  const rp = document.getElementById('replay');
-  if (withLine) {
-    G.line = bestLine(G.start);
-    over.querySelector('.b').textContent = `Perfect play mates in ${Math.ceil(G.line.length / 2)}`;
-    rp.style.display = '';
-    endTimers.push(setTimeout(() => over.classList.add('on'), 450));
-    endTimers.push(setTimeout(playLine, 2200));   // show the best line once, automatically
+  const btns = over.querySelector('.btns');
+  if (withLine) {                            // both lines computed once, so replays always match
+    G.lines = { engine: bestLine(G.start), human: humanLine(G.start) };
+    const mv = L => Math.ceil(L.length / 2);
+    document.getElementById('rp-engine').textContent = `▶ Engine line · mate in ${mv(G.lines.engine)} (E)`;
+    const rh = document.getElementById('rp-human');
+    rh.style.display = G.lines.human ? '' : 'none';
+    if (G.lines.human) rh.textContent = `▶ Human technique · mate in ${mv(G.lines.human)} (H)`;
+    btns.style.display = '';
   } else {
-    over.querySelector('.b').textContent = '';
-    rp.style.display = 'none';
-    endTimers.push(setTimeout(() => over.classList.add('on'), 450));
+    btns.style.display = 'none';
   }
+  endTimers.push(setTimeout(() => over.classList.add('on'), 450));
 }
 
 function userMove(from, to) {
@@ -344,7 +475,8 @@ function sqAt(e) {
   const f = Math.floor((e.clientX - r.left) / r.width * 8), row = Math.floor((e.clientY - r.top) / r.height * 8);
   return f < 0 || f > 7 || row < 0 || row > 7 ? -1 : (7 - row) * 8 + f;
 }
-document.getElementById('replay').addEventListener('pointerdown', e => { e.stopPropagation(); playLine(); });
+document.getElementById('rp-engine').addEventListener('pointerdown', e => { e.stopPropagation(); playLine('engine'); });
+document.getElementById('rp-human').addEventListener('pointerdown', e => { e.stopPropagation(); playLine('human'); });
 board.addEventListener('pointerdown', e => {
   if (G.over && inDemo()) { finishLine(); return; }   // click during the replay skips to its end
   if (G.over) { newGame(); return; }
@@ -376,7 +508,8 @@ board.addEventListener('pointerup', e => {
 addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') newGame(G.start);
   if (e.key === 'n' || e.key === 'N') newGame();
-  if ((e.key === 'p' || e.key === 'P') && G.line) playLine();
+  if (e.key === 'e' || e.key === 'E') playLine('engine');
+  if (e.key === 'h' || e.key === 'H') playLine('human');
 });
 
 newGame();
