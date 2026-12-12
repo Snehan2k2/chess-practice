@@ -1,16 +1,19 @@
 # Chess Practice
 
-Small browser drills for practising basic checkmates against an opponent that **always plays the best defence**.
+Small browser drills for practising chess: basic checkmates against an opponent that **always plays the best defence**,
+and the opening traps every beginner should know.
 No install and no chess engine: each drill is a single HTML file you open in your browser.
 
-## The drills
+## Checkmate drills
 
 | File | You have | Opponent has | Starting positions |
 |---|---|---|---|
 | [`king-queen-vs-king.html`](king-queen-vs-king.html) | King + Queen | King | need 7+ moves to mate (longest possible: 10) |
 | [`king-rook-vs-king.html`](king-rook-vs-king.html) | King + Rook | King | need 12+ moves to mate (longest possible: 16) |
 
-## How to play
+Also: the **[Trap Trainer](#trap-trainer)** for opening traps.
+
+## How to play the checkmate drills
 
 1. Download or clone the repo, then double-click a drill to open it in your browser.
    ```bash
@@ -57,6 +60,35 @@ The **box** is the area the black king can still walk in. Your queen or rook fen
 
 **Both**: walk the king the short way (diagonal steps count as one), always play a mate you can see within 4 moves, never hang your piece, never stalemate, and don't repeat
 a position. The page checks the mates, hanging and stalemate with the table, like a strong player who sees them.
+
+## Trap Trainer
+
+[`trap-trainer.html`](trap-trainer.html) teaches 10 common opening traps: Fool's mate, Scholar's mate, the Fried Liver,
+Légal's mate, the Blackburne Shilling, the Damiano punishment, the Englund Gambit, the Elephant trap, the Stafford Gambit
+and Noah's Ark.
+
+The main page lists every trap. Each trap has up to three drills:
+- **Attack**: set the trap and win.
+- **Defend**: spot the trap and don't fall for it.
+- **When it fails**: the opponent defends well, so you switch to normal play.
+
+You play one side and the page plays the other. Every move comes with a short reason.
+- A wrong move counts as a mistake. If it's a known blunder, the page plays out how it gets punished, then takes it back.
+- Miss twice and the piece to move lights up. Miss three times and the move is shown.
+- A good move that isn't the one the drill teaches doesn't count as a mistake.
+
+A run with no mistakes adds a dot, and a run with mistakes takes one away. Three dots means learned.
+**Practise your weakest drill** picks the drill with the fewest dots. Progress is saved in your browser.
+
+| Key | Does |
+|---|---|
+| **H** | Hint (counts as a mistake) |
+| **R** | Restart the drill |
+| **N** | Next drill, once you finish |
+| **Esc** | Back to the list of traps |
+
+The trap lines are written by hand. A script checks every one with the page's own chess rules: each move is legal,
+and each mate really is mate.
 
 ---
 

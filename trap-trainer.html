@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trap Trainer</title>
+<style>
+  :root { --b: min(88vh, 58vw); --sq: calc(var(--b) / 8); --side: min(420px, 36vw);
+          --bg: #262421; --panel: #302e2b; --text: #e8e6e3; --dim: #a29f9a; --good: #9be37a; --bad: #ff8a7a; --blue: #8cc4ff; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+               font: 16px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 6px; padding: 8px 14px; color: #fff; background: #4a4743; }
+  button:hover { background: #5a5753; }
+  button.go { background: #4a8a3a; } button.go:hover { background: #5aa046; }
+  button.alt { background: #3a6a9a; } button.alt:hover { background: #4a7fb5; }
+  [hidden] { display: none !important; }
+
+  /* ---- hub ---- */
+  #hub { max-width: 860px; margin: 0 auto; padding: 32px 20px 48px; }
+  #hub h1 { margin: 0 0 6px; font-size: 32px; }
+  .lead { color: var(--dim); margin: 0 0 18px; }
+  .hubbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
+  .hubbar button { font-weight: 600; padding: 10px 18px; }
+  .how { color: var(--dim); font-size: 14px; margin: 6px 0 22px; }
+  #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin: 0; font-size: 18px; }
+  .card .from { color: var(--dim); font-size: 13px; margin: 2px 0 8px; }
+  .card p { margin: 0 0 10px; font-size: 14px; }
+  .drow { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-top: 1px solid #3d3a36; }
+  .dots { letter-spacing: 2px; color: #5c5955; font-size: 13px; white-space: nowrap; }
+  .dots b { color: var(--good); font-weight: normal; }
+  .foot { margin-top: 28px; color: var(--dim); font-size: 13px; }
+  .foot a { color: var(--dim); text-decoration: underline; cursor: pointer; }
+
+  /* ---- drill ---- */
+  #view { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 24px; padding: 12px; box-sizing: border-box; }
+  #side { width: var(--side); align-self: stretch; max-height: var(--b); margin: auto 0; display: flex; flex-direction: column; gap: 10px; }
+  .bar { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+  .who { color: var(--dim); }
+  #side h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+  #dtitle { color: var(--dim); margin-top: -6px; }
+  #intro { font-size: 15px; }
+  #moves { font: 14px/1.6 ui-monospace, Menlo, monospace; color: var(--dim); background: var(--panel); border-radius: 8px; padding: 6px 10px; min-height: 1.6em; }
+  #moves .cur { color: var(--text); font-weight: 700; }
+  #status { font-weight: 600; min-height: 1.45em; }
+  #status.ok { color: var(--good); } #status.bad { color: var(--bad); } #status.alt { color: var(--blue); }
+  #feed { flex: 1; overflow: auto; font-size: 15px; }
+  #feed p { margin: 0 0 10px; }
+  #feed .opp { color: var(--dim); }
+  #feed b { color: var(--text); }
+  #result { background: var(--panel); border-radius: 10px; padding: 12px 14px; }
+  #result .rt { font-size: 20px; font-weight: 700; }
+  #result .rt.ok { color: var(--good); }
+  #result .dots { font-size: 18px; }
+  #result p { margin: 6px 0 10px; font-size: 15px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tools { display: flex; gap: 8px; }
+  .tools button { font-size: 14px; padding: 6px 12px; }
+
+  #board { position: relative; flex: none; width: var(--b); height: var(--b); display: grid;
+           grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+           box-shadow: 0 8px 32px rgba(0,0,0,.5); touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .sq { position: relative; }
+  .l { background: #f0d9b5; }
+  .d { background: #b58863; }
+  .sq.last::before, .sq.sel::before, .sq.check::before, .sq.hint::before { content: ""; position: absolute; inset: 0; }
+  .sq.last::before  { background: rgba(155,199,0,.41); }
+  .sq.sel::before   { background: rgba(20,85,30,.5); }
+  .sq.hint::before  { background: rgba(40,120,255,.45); }
+  .sq.check::before { background: radial-gradient(circle, rgba(255,0,0,1) 0%, rgba(231,0,0,1) 25%, rgba(169,0,0,0) 89%, rgba(158,0,0,0) 100%); }
+  .sq.dot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; z-index: 4;
+                   transform: translate(-50%,-50%); border-radius: 50%; background: rgba(20,85,30,.5); pointer-events: none; }
+  .sq.ring::after { content: ""; position: absolute; inset: 0; z-index: 4; border-radius: 50%; pointer-events: none;
+                    background: radial-gradient(transparent 0%, transparent 79%, rgba(20,85,30,.5) 80%); }
+  .co { position: absolute; font: 600 calc(var(--sq) * .16)/1 system-ui, sans-serif; pointer-events: none; }
+  .co.f { right: 5%; bottom: 4%; }
+  .co.r { left: 5%; top: 4%; }
+  .l .co { color: #b58863; }
+  .d .co { color: #f0d9b5; }
+  .pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; z-index: 2; pointer-events: none;
+        transition: transform .2s ease; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+  .pc.top { z-index: 3; }
+  .pc svg { width: 100%; height: 100%; display: block; }
+  .pc.drag { transition: none; z-index: 5; }
+  /* piece colours: body, detail lines, eyes, king cross, black knight's mane highlight */
+  .pc g { stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .pc.w .bd { fill: #fff; stroke: #000; }   .pc.b .bd { fill: #000; stroke: #000; }
+  .pc.w .dt { fill: none; stroke: #000; }   .pc.b .dt { fill: none; stroke: #ececec; }
+  .pc.w .ey { fill: #000; stroke: #000; }   .pc.b .ey { fill: #ececec; stroke: #ececec; }
+  .pc .cr { fill: none; stroke: #000; }
+  .pc.w .mn { display: none; }              .pc.b .mn { fill: #ececec; stroke: none; }
+
+  @media (max-aspect-ratio: 5/4) {
+    :root { --b: min(94vw, 62vh); --side: var(--b); }
+    #view { flex-direction: column; justify-content: flex-start; gap: 12px; }
+    #side { max-height: none; margin: 0; }
+    #feed { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div id="hub" hidden>
+  <h1>Trap Trainer</h1>
+  <p class="lead">The opening traps every beginner should know. Each trap has up to three drills:
+    <b>Attack</b> (spring the trap), <b>Defend</b> (don't fall for it) and <b>When it fails</b> (play on when the opponent defends well).</p>
+  <div class="hubbar"><button class="go" id="weak">▶ Practise your weakest drill</button><span id="count"></span></div>
+  <p class="how">A run with no mistakes adds a dot. A run with mistakes takes one away. Three dots means learned.</p>
+  <div id="cards"></div>
+  <p class="foot"><a id="reset">Reset progress</a> · Piece drawings based on Colin M.L. Burnett's chess set (CC BY-SA 3.0)</p>
+</div>
+
+<div id="view" hidden>
+  <div id="board"></div>
+  <div id="side">
+    <div class="bar"><a href="#">← All traps</a><span class="who" id="who"></span></div>
+    <h2 id="dname"></h2>
+    <div id="dtitle"></div>
+    <div id="intro"></div>
+    <div id="moves"></div>
+    <div id="status"></div>
+    <div id="feed"></div>
+    <div id="result" hidden>
+      <div class="rt"></div><div class="dots"></div><p></p>
+      <div class="btns"><button class="go" id="again">Again (R)</button><button class="alt" id="next">Next drill (N)</button><button id="home">All traps (Esc)</button></div>
+    </div>
+    <div class="tools" id="tools"><button id="hintBtn">Hint (H)</button><button id="restart">Restart (R)</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ==== RULES ====
+/* Full chess rules: move generation, check, castling, en passant, promotion, and move names (SAN).
+   Squares: 0..63, sq = rank*8 + file (a1 = 0, h8 = 63).
+   Pieces: 'PNBRQK' white, 'pnbrqk' black, '' empty.
+   A position: { b: [64 pieces], turn: 'w'|'b', castle: 'KQkq' subset, ep: square or -1, half, full }.
+   A move: { from, to, p: piece, cap: captured piece or '', promo: piece or '', flag }
+     flag: 'n' normal, 'd' pawn double step, 'e' en passant, 'k' castle king side, 'q' castle queen side. */
+const FILES = 'abcdefgh';
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const sqName = s => FILES[s & 7] + ((s >> 3) + 1);
+const sqIdx = n => (n.charCodeAt(1) - 49) * 8 + (n.charCodeAt(0) - 97);
+const colorOf = p => (p ? (p === p.toUpperCase() ? 'w' : 'b') : '');
+const other = c => (c === 'w' ? 'b' : 'w');
+
+// Lookup tables: knight and king jumps, and the 8 sliding rays from every square.
+const KNIGHT = [], KING = [], RAYS = [];
+const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]], DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+for (let s = 0; s < 64; s++) {
+  const r = s >> 3, f = s & 7, on = (dr, df) => r + dr >= 0 && r + dr < 8 && f + df >= 0 && f + df < 8;
+  KNIGHT.push([[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]
+    .filter(([dr, df]) => on(dr, df)).map(([dr, df]) => s + dr * 8 + df));
+  KING.push([...ORTH, ...DIAG].filter(([dr, df]) => on(dr, df)).map(([dr, df]) => s + dr * 8 + df));
+  RAYS.push([...ORTH, ...DIAG].map(([dr, df]) => {
+    const ray = [];
+    for (let k = 1; on(dr * k, df * k); k++) ray.push(s + (dr * 8 + df) * k);
+    return ray;
+  }));
+}
+
+function parseFEN(fen) {
+  const [placement, turn, castle, ep, half, full] = fen.trim().split(/\s+/);
+  const b = Array(64).fill('');
+  let r = 7, f = 0;
+  for (const ch of placement) {
+    if (ch === '/') { r--; f = 0; } else if (/\d/.test(ch)) f += +ch; else b[r * 8 + f++] = ch;
+  }
+  return { b, turn, castle: castle === '-' ? '' : castle, ep: ep === '-' ? -1 : sqIdx(ep), half: +half || 0, full: +full || 1 };
+}
+
+// Is square s attacked by any piece of colour `by`?
+function attacked(b, s, by) {
+  const w = by === 'w';
+  const r = s >> 3, f = s & 7, pr = w ? r - 1 : r + 1, pawn = w ? 'P' : 'p';
+  if (pr >= 0 && pr < 8) {
+    if (f > 0 && b[pr * 8 + f - 1] === pawn) return true;
+    if (f < 7 && b[pr * 8 + f + 1] === pawn) return true;
+  }
+  const N = w ? 'N' : 'n', K = w ? 'K' : 'k', R = w ? 'R' : 'r', B = w ? 'B' : 'b', Q = w ? 'Q' : 'q';
+  for (const t of KNIGHT[s]) if (b[t] === N) return true;
+  for (const t of KING[s]) if (b[t] === K) return true;
+  for (let d = 0; d < 8; d++) {
+    const slider = d < 4 ? R : B;
+    for (const t of RAYS[s][d]) {
+      if (!b[t]) continue;
+      if (b[t] === slider || b[t] === Q) return true;
+      break;
+    }
+  }
+  return false;
+}
+const kingSq = (b, c) => b.indexOf(c === 'w' ? 'K' : 'k');
+const inCheck = st => attacked(st.b, kingSq(st.b, st.turn), other(st.turn));
+
+// All moves that follow the piece rules, before checking whether they leave the own king in check.
+function pseudoMoves(st) {
+  const { b, turn: us } = st, them = other(us), out = [];
+  const add = (from, to, flag = 'n', promo = '') => out.push({ from, to, p: b[from], cap: flag === 'e' ? (us === 'w' ? 'p' : 'P') : b[to], promo, flag });
+  const addPawn = (from, to, flag) => {
+    if ((to >> 3) === 7 || (to >> 3) === 0) for (const q of 'QRBN') add(from, to, flag, us === 'w' ? q : q.toLowerCase());
+    else add(from, to, flag);
+  };
+  for (let s = 0; s < 64; s++) {
+    const p = b[s];
+    if (!p || colorOf(p) !== us) continue;
+    const P = p.toUpperCase();
+    if (P === 'P') {
+      const dir = us === 'w' ? 8 : -8, startRank = us === 'w' ? 1 : 6, f = s & 7, one = s + dir;
+      if (!b[one]) {
+        addPawn(s, one, 'n');
+        if ((s >> 3) === startRank && !b[one + dir]) add(s, one + dir, 'd');
+      }
+      for (const df of [-1, 1]) {
+        if (f + df < 0 || f + df > 7) continue;
+        const t = one + df;
+        if (b[t] && colorOf(b[t]) === them) addPawn(s, t, 'n');
+        else if (t === st.ep) add(s, t, 'e');
+      }
+    } else if (P === 'N' || P === 'K') {
+      for (const t of (P === 'N' ? KNIGHT : KING)[s]) if (colorOf(b[t]) !== us) add(s, t);
+    } else {
+      const dirs = P === 'R' ? [0, 1, 2, 3] : P === 'B' ? [4, 5, 6, 7] : [0, 1, 2, 3, 4, 5, 6, 7];
+      for (const d of dirs) for (const t of RAYS[s][d]) {
+        if (!b[t]) { add(s, t); continue; }
+        if (colorOf(b[t]) === them) add(s, t);
+        break;
+      }
+    }
+  }
+  // Castling: king and rook unmoved (castle rights), squares between empty, king not in or passing through check.
+  const home = us === 'w' ? 0 : 56, K = us === 'w' ? 'K' : 'k', R = us === 'w' ? 'R' : 'r';
+  const kSide = us === 'w' ? 'K' : 'k', qSide = us === 'w' ? 'Q' : 'q';
+  if (b[home + 4] === K) {
+    if (st.castle.includes(kSide) && b[home + 7] === R && !b[home + 5] && !b[home + 6] &&
+        !attacked(b, home + 4, them) && !attacked(b, home + 5, them) && !attacked(b, home + 6, them)) add(home + 4, home + 6, 'k');
+    if (st.castle.includes(qSide) && b[home] === R && !b[home + 1] && !b[home + 2] && !b[home + 3] &&
+        !attacked(b, home + 4, them) && !attacked(b, home + 3, them) && !attacked(b, home + 2, them)) add(home + 4, home + 2, 'q');
+  }
+  return out;
+}
+
+// Play a move; returns a new position (the old one is unchanged).
+function make(st, m) {
+  const b = st.b.slice(), us = st.turn;
+  b[m.to] = m.promo || m.p; b[m.from] = '';
+  if (m.flag === 'e') b[m.to + (us === 'w' ? -8 : 8)] = '';
+  if (m.flag === 'k') { b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = ''; }   // rook h-file -> f-file
+  if (m.flag === 'q') { b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = ''; }   // rook a-file -> d-file
+  let c = st.castle;
+  if (m.p === 'K') c = c.replace(/[KQ]/g, '');
+  if (m.p === 'k') c = c.replace(/[kq]/g, '');
+  for (const s of [m.from, m.to]) {                                       // a rook moved or was captured
+    if (s === 0) c = c.replace('Q', ''); if (s === 7) c = c.replace('K', '');
+    if (s === 56) c = c.replace('q', ''); if (s === 63) c = c.replace('k', '');
+  }
+  return {
+    b, turn: other(us), castle: c, ep: m.flag === 'd' ? (m.from + m.to) / 2 : -1,
+    half: m.p.toUpperCase() === 'P' || m.cap ? 0 : st.half + 1, full: st.full + (us === 'b' ? 1 : 0),
+  };
+}
+
+// Legal moves: the ones that don't leave your own king in check.
+function legal(st) {
+  return pseudoMoves(st).filter(m => {
+    const nx = make(st, m);
+    return !attacked(nx.b, kingSq(nx.b, st.turn), nx.turn);
+  });
+}
+const isMate = st => inCheck(st) && legal(st).length === 0;
+
+// Standard algebraic notation (SAN) for a move, e.g. "Nf3", "exd5", "O-O", "e8=Q+", "Qh4#".
+function san(st, m, moves = legal(st)) {
+  let s;
+  if (m.flag === 'k') s = 'O-O';
+  else if (m.flag === 'q') s = 'O-O-O';
+  else {
+    const P = m.p.toUpperCase();
+    if (P === 'P') s = (m.cap ? FILES[m.from & 7] + 'x' : '') + sqName(m.to) + (m.promo ? '=' + m.promo.toUpperCase() : '');
+    else {
+      const rivals = moves.filter(o => o.p === m.p && o.to === m.to && o.from !== m.from);
+      let dis = '';
+      if (rivals.length) {
+        if (!rivals.some(o => (o.from & 7) === (m.from & 7))) dis = FILES[m.from & 7];
+        else if (!rivals.some(o => (o.from >> 3) === (m.from >> 3))) dis = String((m.from >> 3) + 1);
+        else dis = sqName(m.from);
+      }
+      s = P + dis + (m.cap ? 'x' : '') + sqName(m.to);
+    }
+  }
+  const nx = make(st, m);
+  if (inCheck(nx)) s += legal(nx).length ? '+' : '#';
+  return s;
+}
+const cleanSan = s => s.replace(/[!?+#]/g, '').replace(/0/g, 'O');
+// Find the legal move with this SAN (annotations like ! ? + # are ignored). Returns null if none.
+function fromSan(st, text) {
+  const want = cleanSan(text), moves = legal(st);
+  return moves.find(m => cleanSan(san(st, m, moves)) === want) || null;
+}
+
+// ==== TRAPS ====
+/* Each trap has drills. A drill is a line of moves from the starting position.
+   You play `side`; the page plays the other side. The first `setup` moves are played for you.
+   A move is either a string  'SAN [also-good moves] | why'  or an object { san, alts, note, bad, any }.
+     alts: other good moves. They're accepted as good, but the drill asks for the main move.
+     bad:  { move: 'what goes wrong' } for tempting mistakes. Start the text with the refutation in SAN.
+     any:  true = any safe move is fine (anything not in `bad` that doesn't allow mate in one). */
+const TRAPS = [
+{
+  id: 'fools-mate', name: "Fool's mate", from: '1.f3 e5 2.g4 Qh4#',
+  idea: 'The fastest mate in chess. Pushing the f- and g-pawns early opens the diagonal to your own king.',
+  drills: [
+    { id: 'attack', title: 'Attack (Black)', side: 'b',
+      intro: 'White is about to make two weakening pawn moves. Punish them.',
+      line: [
+        'f3 | Weakens the diagonal from h4 to the king on e1.',
+        'e5 [e6] | Opens the way for your queen to reach h4.',
+        'g4?? | A second weakening move. The diagonal to the king is wide open.',
+        'Qh4# | Checkmate! The king has no squares, and nothing can block or take the queen.',
+      ],
+      end: "Fool's mate: f3 (or f4) plus g4 opens the e1–h4 diagonal. Never push both pawns this early." },
+    { id: 'attack-white', title: 'Attack (White)', side: 'w',
+      intro: 'The same idea with the colours swapped: Black weakens the diagonal to e8.',
+      line: [
+        'e4 | Take the centre. This also opens the d1–h5 diagonal for your queen.',
+        'g5? | Weakens Black\'s kingside.',
+        'd4 [Nc3 Nf3 Bc4] | Take more of the centre.',
+        'f6?? | Opens the h5–e8 diagonal completely.',
+        'Qh5# | Checkmate on the diagonal.',
+      ],
+      end: "The mirror image of Fool's mate. Pushing the f- and g-pawns early is dangerous for both colours." },
+    { id: 'defend', title: 'Defend', side: 'w', setup: 2,
+      intro: 'You started with 1.f3 (not a good move) and Black played 1...e5. Play any safe move — but not the one that loses at once.',
+      line: [
+        'f3', 'e5',
+        { any: true, bad: { g4: "Qh4# — that's Fool's mate!" },
+          note: 'Safe. Now develop normally. With the f-pawn already moved, never play g4.' },
+      ],
+      end: 'With f3 already played, g4 loses on the spot. Better still: don\'t play f3 at all.' },
+  ],
+},
+{
+  id: 'scholars-mate', name: "Scholar's mate", from: '1.e4 e5 2.Bc4 Nc6 3.Qh5',
+  idea: 'Queen and bishop gang up on f7, the square only Black\'s king defends.',
+  drills: [
+    { id: 'attack', title: 'Attack', side: 'w',
+      intro: 'Aim your queen and bishop at f7.',
+      line: [
+        'e4 | Take the centre and open lines for the queen and bishop.',
+        'e5',
+        'Bc4 | The bishop aims at f7. Only Black\'s king guards that square.',
+        'Nc6 | Black develops and guards e5.',
+        'Qh5 [Qf3] | Now two pieces attack f7: queen and bishop.',
+        'Nf6?? | Black attacks your queen but forgets about f7.',
+        'Qxf7# | Checkmate. The bishop protects the queen, so the king can\'t take it.',
+      ],
+      end: 'This only works if Black ignores f7. Against good defence the early queen gets chased — practise "When it fails" too.' },
+    { id: 'defend', title: 'Defend', side: 'b',
+      intro: 'White is going for Scholar\'s mate. Defend f7 and make White pay for the early queen move.',
+      line: [
+        'e4', 'e5 | Take your share of the centre.',
+        'Bc4 | The bishop eyes f7.', 'Nc6 | Develop and guard e5.',
+        'Qh5 | Threatens Qxf7# and also attacks e5.',
+        { san: 'g6!', alts: ['Qe7'], note: 'Block the queen\'s path to f7. Your knight still guards e5.',
+          bad: { Nf6: "Qxf7# — that's Scholar's mate!", Bc5: 'Qxf7# — the bishop doesn\'t guard f7.' } },
+        'Qf3 | The queen comes back, aiming at f7 again.',
+        { san: 'Nf6!', alts: ['Qe7', 'Qf6'], note: 'Block the queen\'s line to f7 and develop.',
+          bad: { Bg7: 'Qxf7# — f7 was still attacked twice.' } },
+        'Ne2 | White develops.',
+        'Bg7 | Develop the bishop on the long diagonal. Castling comes next.',
+        'Nbc3',
+        'd6 | Guard e5 and open the way for your other bishop.',
+      ],
+      end: 'You blocked with ...g6 and ...Nf6 and kept developing. White\'s queen on f3 gets in the way of White\'s own pieces. You are doing fine.' },
+    { id: 'fails', title: 'When it fails', side: 'w',
+      intro: 'You go for Scholar\'s mate, but Black defends well. Switch to normal development.',
+      line: [
+        'e4 | Take the centre.', 'e5',
+        'Bc4 | Aim at f7.', 'Nc6',
+        'Qh5 | Threatening Qxf7#.', 'g6! | Black blocks the queen.',
+        'Qf3 | Your queen is attacked. Step back to f3, still aiming at f7.',
+        'Nf6! | f7 is safe now. The trap has failed.',
+        { san: 'Ne2', alts: ['d3'], note: 'Stop chasing tricks and develop. On e2 the knight also covers d4, where Black\'s knight wants to jump to hit your queen and c2.' },
+        'Bg7',
+        'Nbc3 [d3] | Develop the other knight.',
+        'd6',
+        'd3 | Free your bishop on c1.',
+        'O-O',
+        'O-O | Castle. You are fine — just a little behind in development because of the early queen trip.',
+      ],
+      end: 'When Black defends with ...g6 and ...Nf6, stop attacking and develop. An early queen attack only wins against a mistake.' },
+  ],
+},
+{
+  id: 'fried-liver', name: 'Fried Liver attack', from: 'Italian Game: 3...Nf6 4.Ng5',
+  idea: 'White attacks f7 with knight and bishop, then sacrifices the knight to drag Black\'s king into the open.',
+  drills: [
+    { id: 'attack', title: 'Attack', side: 'w',
+      intro: 'Play the Italian Game, attack f7, and sacrifice a knight to expose Black\'s king.',
+      line: [
+        'e4 | Take the centre.', 'e5',
+        'Nf3 | Develop and attack e5.', 'Nc6 | Black guards e5.',
+        'Bc4 | The Italian bishop, aiming at f7.', 'Nf6 | The Two Knights Defence: Black counterattacks e4.',
+        'Ng5 | Knight and bishop both attack f7. Only the king defends it.',
+        'd5! | Black blocks the bishop. This is the right reaction.',
+        'exd5 | Take. If Black takes back with the knight, your bishop\'s line to f7 opens again.',
+        'Nxd5?! | Natural, but now f7 is weak again.',
+        { san: 'Nxf7!', alts: ['d4'], note: 'The Fried Liver: give up the knight to drag the king out.' },
+        'Kxf7 | Black takes. Otherwise your knight on f7 forks queen and rook.',
+        'Qf3+ | Check! Your queen and bishop both attack the knight on d5.',
+        'Ke6 | The king steps up to protect the knight. Retreating would just lose it.',
+        'Nc3 | Bring another attacker to d5. Black\'s king is stuck in the middle.',
+      ],
+      end: 'You gave a knight, but Black\'s king sits in the centre of the board. Follow up with d4, O-O and Re1. Black\'s best defence is 5...Na5 (see "Defend").' },
+    { id: 'defend', title: 'Defend', side: 'b',
+      intro: 'White attacks f7 with knight and bishop. Find the safe defence.',
+      line: [
+        'e4', 'e5 | Take your share of the centre.',
+        'Nf3', 'Nc6 | Guard e5.',
+        'Bc4 | White aims at f7.', 'Nf6 | Develop and counterattack e4 (the Two Knights Defence).',
+        'Ng5 | Knight and bishop attack f7.',
+        { san: 'd5!', note: 'Block the bishop: your d-pawn cuts its line to f7.',
+          bad: { h6: 'Nxf7 — the knight forks your queen and rook.' } },
+        'exd5 | White takes.',
+        { san: 'Na5!', note: 'Don\'t take back with the knight. Chase the bishop off its diagonal instead.',
+          bad: { Nxd5: 'Nxf7! — the Fried Liver attack.' } },
+        'Bb5+ | White keeps the bishop active with check.',
+        'c6 | Block with a pawn. It also attacks the bishop.',
+        'dxc6 | White grabs another pawn.',
+        'bxc6 | Take back towards the centre. The bishop is attacked again.',
+        'Be2 | The bishop retreats.',
+        'h6 | Kick the knight on g5.',
+        'Nf3 | The knight retreats.',
+        'e4 | Kick it again. You keep gaining time.',
+        'Ne5 | The knight jumps forward.',
+        'Bd6 | Develop and attack the knight.',
+      ],
+      end: 'You are a pawn down, but far ahead in development. This is the main line, and it\'s considered fine for Black.' },
+    { id: 'fails', title: 'When it fails', side: 'w',
+      intro: 'You go for the Fried Liver, but Black finds the right defence. Keep your extra pawn safe.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6',
+        'Ng5 | Attack f7.', 'd5! | Black blocks the bishop.',
+        'exd5 | Take the pawn.', 'Na5! | Black doesn\'t take back. Your bishop is attacked.',
+        'Bb5+ | Check, keeping the bishop active.', 'c6',
+        'dxc6 | Take another pawn.', 'bxc6',
+        'Be2 | Retreat the bishop to safety.', 'h6',
+        'Nf3 | Retreat the knight.', 'e4',
+        'Ne5 | The best square for the knight.', 'Bd6',
+      ],
+      end: 'You are a pawn up, but Black has the initiative. Keep developing (d4, O-O) and defend carefully.' },
+  ],
+},
+{
+  id: 'legal-mate', name: "Légal's mate", from: '1.e4 e5 2.Nf3 d6 3.Bc4 Bg4',
+  idea: 'A "pinned" knight moves away and offers the queen. If the opponent takes it, the minor pieces deliver mate.',
+  drills: [
+    { id: 'attack', title: 'Attack', side: 'w',
+      intro: 'Let Black pin your knight, then break the pin with a queen offer.',
+      line: [
+        'e4', 'e5',
+        'Nf3 | Develop and attack e5.', 'd6 | Black guards e5 with a pawn.',
+        'Bc4 | Aim at f7.', 'Bg4 | Black pins your knight to your queen — or so it seems.',
+        'Nc3 | Develop. This knight will be needed later.', 'g6? | A slow move.',
+        { san: 'Nxe5!', note: 'The knight leaves and "gives away" your queen. If Black takes it, it\'s mate.' },
+        'Bxd1?? | Greedy: Black takes the queen.',
+        'Bxf7+ | Check. The king has only one square, e7.',
+        'Ke7',
+        'Nd5# | Checkmate with just three minor pieces.',
+      ],
+      end: "Légal's mate. It only works when the trick is safe: against 4...Nc6 or 4...Nf6, Nxe5 just loses a knight (see \"Defend\")." },
+    { id: 'defend', title: 'Defend', side: 'b',
+      intro: 'You pin White\'s knight with ...Bg4. Watch out when the "pinned" knight moves.',
+      line: [
+        'e4', 'e5', 'Nf3', 'd6 | Guard e5.',
+        'Bc4', 'Bg4 | Pin the knight to the queen.',
+        'Nc3', { san: 'Nc6', alts: ['Nf6', 'c6'], note: 'Develop. Your knight also watches e5.' },
+        'Nxe5?! | White tries Légal\'s trick: the "pinned" knight moves.',
+        { san: 'Nxe5!', note: 'Take the knight, not the queen! Your bishop still attacks the queen, and your knight now attacks the bishop on c4.',
+          bad: { Bxd1: "Bxf7+ Ke7 Nd5# — that's Légal's mate!", dxe5: 'Qxg4 — White wins your bishop and is a pawn up.' } },
+        'Be2 | White saves both pieces.',
+        'Bxe2 | Trade bishops.',
+        'Qxe2',
+      ],
+      end: 'You are a knight up for a pawn. When a "pinned" piece moves, check what you can take — not just the queen.' },
+    { id: 'fails', title: 'When it fails', side: 'w',
+      intro: 'You set up Légal\'s mate, but Black doesn\'t take the queen.',
+      line: [
+        'e4', 'e5', 'Nf3', 'd6', 'Bc4', 'Bg4', 'Nc3', 'g6',
+        'Nxe5! | Go for Légal\'s mate.', 'dxe5 | Black takes the knight, not the queen.',
+        'Qxg4 | Take the bishop. You come out a pawn up.', 'Nf6 | Black attacks your queen.',
+        { san: 'Qe2', alts: ['Qf3', 'Qg3', 'Qh4'], note: 'Step back. Keep the extra pawn and develop: d3, Be3, O-O.' },
+      ],
+      end: 'Here you still win a pawn. But only try Nxe5 when you\'ve checked that it\'s safe.' },
+  ],
+},
+{
+  id: 'blackburne-shilling', name: 'Blackburne Shilling trap', from: '1.e4 e5 2.Nf3 Nc6 3.Bc4 Nd4',
+  idea: 'Black leaves e5 hanging as bait. If White grabs it, the black queen storms in.',
+  drills: [
+    { id: 'attack', title: 'Attack (Black)', side: 'b',
+      intro: 'Set the bait with ...Nd4 and punish White\'s greed.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nc6', 'Bc4 | White aims at f7.',
+        { san: 'Nd4!?', note: 'The bait: it leaves e5 hanging. Objectively a weak move — it only works if White gets greedy.' },
+        'Nxe5? | White grabs the pawn.',
+        'Qg5! | Attack the knight on e5 and the pawn on g2.',
+        'Nxf7? | More greed: the knight forks your queen and rook.',
+        'Qxg2 | Ignore the fork. Now the rook on h1 is attacked.',
+        'Rf1 | The rook escapes.',
+        'Qxe4+ | Check! White has to block.',
+        'Be2 | The bishop blocks.',
+        'Nf3# | Checkmate! The bishop on e2 is pinned, so it can\'t take the knight.',
+      ],
+      end: 'White got greedy twice: Nxe5 and Nxf7. Against correct play, 3...Nd4 just loses time (see "When it fails").' },
+    { id: 'defend', title: 'Defend', side: 'w',
+      intro: 'Black offers you the e5 pawn. Don\'t take the bait.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nc6', 'Bc4',
+        'Nd4 | Black leaves e5 unprotected. It\'s bait!',
+        { san: 'Nxd4!', alts: ['O-O', 'c3'], note: 'Trade off the annoying knight. Black\'s pawn ends up on d4.',
+          bad: { Nxe5: 'Qg5! — attacks your knight and g2. It gets ugly fast.' } },
+        'exd4',
+        'O-O [c3 d3] | Castle. You are ahead in development; Black wasted time with ...Nd4.',
+      ],
+      end: 'Don\'t grab the e5 pawn after 3...Nd4. Trade knights, castle and develop.' },
+    { id: 'fails', title: 'When it fails', side: 'b',
+      intro: 'You set the Blackburne Shilling trap, but White doesn\'t fall for it.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nc6', 'Bc4',
+        'Nd4 | Set the trap.',
+        'Nxd4! | White doesn\'t take e5.',
+        'exd4 | Take back.',
+        'O-O | White castles.',
+        { san: 'd6', alts: ['Bc5', 'Nf6'], note: 'The trap failed, so just develop. d6 opens your bishop and keeps things solid.' },
+        'c3 | White attacks your d4 pawn.',
+        'dxc3 | Trade it off.',
+        'Nxc3',
+        'Nf6 | Develop.',
+        'd3',
+        'Be7 | Develop. Castle next.',
+      ],
+      end: 'White is a bit better developed, but your position is solid. The Blackburne Shilling only works against greed.' },
+  ],
+},
+{
+  id: 'damiano', name: 'Damiano Defence punishment', from: '1.e4 e5 2.Nf3 f6?',
+  idea: 'Guarding e5 with ...f6 opens the diagonal to Black\'s king. A knight sacrifice exploits it.',
+  drills: [
+    { id: 'attack', title: 'Attack', side: 'w',
+      intro: 'Black defends e5 with the f-pawn. Show why that\'s a mistake.',
+      line: [
+        'e4', 'e5', 'Nf3 | Attack e5.',
+        'f6? | Black guards e5 with the f-pawn. This opens the diagonal from h5 to the king.',
+        { san: 'Nxe5!', note: 'Sacrifice the knight. If Black takes it, your queen comes in with check.' },
+        'fxe5? | Black takes.',
+        'Qh5+ | Check along the open diagonal.',
+        'g6 | Black blocks.',
+        'Qxe5+ | Check — and the queen also attacks the rook on h8.',
+        'Qe7 | Black blocks the check.',
+        'Qxh8 | You win the rook.',
+      ],
+      end: 'You gave a knight and won a rook and two pawns. If Black had played 3...Qe7! instead of taking, see "When it fails".' },
+    { id: 'defend', title: 'Defend', side: 'b', setup: 5,
+      intro: 'You played 2...f6? (a weak move) and White sacrificed 3.Nxe5. Find the defence.',
+      line: [
+        'e4', 'e5', 'Nf3', 'f6', 'Nxe5',
+        { san: 'Qe7!', note: 'Don\'t take! Attack the knight and the e4 pawn instead.',
+          bad: { fxe5: 'Qh5+ — then after ...g6, Qxe5+ forks your king and rook.' } },
+        'Nf3 | The knight retreats.',
+        'Qxe4+ | Win the pawn back with check.',
+        'Be2 | White blocks.',
+      ],
+      end: 'Material is level, but your queen is out early. Next time guard e5 with 2...Nc6 instead of 2...f6.' },
+    { id: 'fails', title: 'When it fails', side: 'w',
+      intro: 'You sacrifice on e5, but Black finds 3...Qe7!.',
+      line: [
+        'e4', 'e5', 'Nf3', 'f6',
+        'Nxe5! | Sacrifice.', 'Qe7! | Black doesn\'t take. Your knight and the e4 pawn are attacked.',
+        'Nf3 | Retreat the knight.', 'Qxe4+',
+        'Be2 [Qe2] | Block the check and develop.', 'Nc6',
+        'O-O [Nc3] | Castle. You are ahead in development, and Black\'s queen is a target.',
+      ],
+      end: 'After 3...Qe7! the sacrifice wins nothing, but you keep a nice lead in development.' },
+  ],
+},
+{
+  id: 'englund', name: 'Englund Gambit trap', from: '1.d4 e5',
+  idea: 'Black gives a pawn, then a queen check wins the b2 pawn and sets up a back-rank mate.',
+  drills: [
+    { id: 'attack', title: 'Attack (Black)', side: 'b',
+      intro: 'Offer the Englund Gambit and set the queen trap.',
+      line: [
+        'd4', 'e5 | The Englund Gambit: offer a pawn.',
+        'dxe5 | White takes.', 'Nc6 | Attack the e5 pawn.',
+        'Nf3 | White guards it.', 'Qe7 | The bait: attack e5 again and prepare ...Qb4+.',
+        'Bf4? | Natural: guards e5 a third time. But it leaves b2 weak.',
+        'Qb4+ | Check, and your queen also attacks b2.',
+        'Bd2 | White blocks.',
+        'Qxb2 | Win the pawn. Now the rook on a1 is attacked.',
+        'Bc3 | White attacks your queen.',
+        'Bb4! | Pin the bishop to the king. Your queen is safe.',
+        'Qd2 | White defends the bishop.',
+        'Bxc3 | Take the bishop.',
+        'Qxc3 | White takes back.',
+        'Qc1# | Back-rank mate! White\'s queen can\'t take on c1 because the c2 pawn is in the way.',
+      ],
+      end: 'White guarded e5 with Bf4 and forgot about b2 and the king. Against 4.Nc3 the trick fails (see "When it fails").' },
+    { id: 'defend', title: 'Defend', side: 'w',
+      intro: 'Black offers the Englund Gambit. Take the pawn, but don\'t fall for the queen trap.',
+      line: [
+        'd4', 'e5 | The Englund Gambit.',
+        'dxe5 | Take the pawn.', 'Nc6',
+        'Nf3 | Guard e5.', 'Qe7 | Black attacks e5 again.',
+        { san: 'Nc3!', alts: ['Qd5', 'Bg5'], note: 'Develop. The knight covers b5 and d5 and doesn\'t weaken anything.',
+          bad: { Bf4: 'Qb4+ — Black wins the b2 pawn and starts the Englund trap.' } },
+        'Nxe5 | Black wins the pawn back.',
+        'Nxe5 | Trade knights.', 'Qxe5 | Black takes back.',
+        'e4 | Take the centre. Your bishops come out next, and Black\'s queen is a target.',
+      ],
+      end: 'Develop instead of over-protecting e5 with Bf4. You are ahead in development.' },
+    { id: 'fails', title: 'When it fails', side: 'b',
+      intro: 'You play the Englund, but White doesn\'t fall for it.',
+      line: [
+        'd4', 'e5 | Offer the gambit.', 'dxe5', 'Nc6', 'Nf3', 'Qe7 | Set the trap.',
+        'Nc3! | White develops instead of playing Bf4.',
+        'Nxe5 | Win your pawn back.', 'Nxe5', 'Qxe5 | Take back.', 'e4',
+        'Bb4 [Nf6] | Develop with a pin on the knight.', 'Bd3',
+        'Nf6 | Develop. Castle next.',
+      ],
+      end: 'Material is equal, but White is ahead in development. The Englund trap only works against Bf4.' },
+  ],
+},
+{
+  id: 'elephant', name: 'Elephant trap', from: "Queen's Gambit Declined: 4.Bg5 Nbd7",
+  idea: 'White thinks Black\'s knight is pinned and grabs d5. It isn\'t really pinned.',
+  drills: [
+    { id: 'attack', title: 'Attack (Black)', side: 'b',
+      intro: 'Play the Queen\'s Gambit Declined and set the Elephant trap.',
+      line: [
+        'd4', 'd5 | Take your share of the centre.',
+        'c4 | The Queen\'s Gambit.', 'e6 | Decline: hold d5 with a pawn.',
+        'Nc3', 'Nf6 | Develop.',
+        'Bg5 | White pins your knight to your queen.',
+        'Nbd7 | The bait: d5 now looks weak, because the f6 knight seems pinned.',
+        'cxd5', 'exd5 | Take back.',
+        'Nxd5? | White thinks your f6 knight is pinned and grabs d5.',
+        'Nxd5! | The pin is fake: if White takes your queen, you win it back with check.',
+        'Bxd8 | White takes the queen.',
+        'Bb4+ | Check! White has to give the queen back.',
+        'Qd2',
+        'Bxd2+ | Take the queen with check.',
+        'Kxd2',
+        'Kxd8 | Take the bishop. You are a piece up (a knight for a pawn).',
+      ],
+      end: 'The Elephant trap: the f6 knight only looks pinned. ...Bb4+ wins back the queen with check.' },
+    { id: 'defend', title: 'Defend', side: 'w',
+      intro: 'In the Queen\'s Gambit, the d5 pawn looks free. It\'s a trap.',
+      line: [
+        'd4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6',
+        'Bg5 | Pin the knight.', 'Nbd7 | d5 looks weak now.',
+        'cxd5', 'exd5',
+        { san: 'e3', alts: ['Nf3', 'Qc2'], note: 'Develop calmly. d5 looks free, but it\'s a trap.',
+          bad: { Nxd5: "Nxd5! — then Bxd8 Bb4+ and Black wins a piece. That's the Elephant trap." } },
+        'c6', 'Bd3 | Develop your bishop.', 'Be7', 'Nf3 | Develop. Castle next.',
+      ],
+      end: 'In this Queen\'s Gambit position, don\'t grab d5. Develop with e3, Bd3 and Nf3, then castle.' },
+    { id: 'fails', title: 'When it fails', side: 'b',
+      intro: 'You set the Elephant trap, but White doesn\'t take on d5.',
+      line: [
+        'd4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Bg5', 'Nbd7 | Set the trap.',
+        'cxd5', 'exd5',
+        'e3 | White doesn\'t take on d5.',
+        'c6 [Be7] | Support d5 again and keep a solid centre.',
+        'Bd3', 'Be7 | Develop and unpin your knight.',
+        'Nf3', 'O-O | Castle. A solid, normal position.',
+      ],
+      end: 'When White doesn\'t fall for it, you get a perfectly normal Queen\'s Gambit Declined.' },
+  ],
+},
+{
+  id: 'stafford', name: 'Stafford Gambit', from: '1.e4 e5 2.Nf3 Nf6 3.Nxe5 Nc6',
+  idea: 'Black gives a pawn for fast development, aiming everything at f2. Full of traps, but unsound against careful play.',
+  drills: [
+    { id: 'attack', title: 'Attack (Black)', side: 'b',
+      intro: 'Play the Stafford Gambit and catch White\'s pin with a queen sacrifice.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nf6 | Counterattack e4.',
+        'Nxe5 | White takes e5.', 'Nc6!? | The Stafford Gambit: give a pawn for quick development.',
+        'Nxc6', 'dxc6 | Take back this way: it opens lines for your queen and bishop.',
+        'd3 | White guards e4.', 'Bc5 | Aim at f2, the weak point next to White\'s king.',
+        'Bg5?? | White pins your knight to your queen.',
+        'Nxe4! | Ignore the pin and give up your queen!',
+        'Bxd8 | White takes the queen.',
+        'Bxf2+ | Check. The king has only one square, e2.',
+        'Ke2',
+        'Bg4# | Checkmate with two bishops and a knight.',
+      ],
+      end: 'The Stafford is full of tricks like this, but careful play leaves White a pawn up (see "Defend").' },
+    { id: 'defend', title: 'Defend', side: 'w',
+      intro: 'Black plays the Stafford Gambit. Take the pawn and stay careful.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nf6',
+        'Nxe5 | Take the pawn.', 'Nc6 | The Stafford Gambit.',
+        'Nxc6 [Nf3] | Trade the knight.', 'dxc6',
+        'd3 [Nc3] | Guard e4.', 'Bc5 | Black aims at f2.',
+        { san: 'Be2', note: 'Calm development. The bishop also guards g4.',
+          bad: { Bg5: "Nxe4! — then Bxd8 Bxf2+ Ke2 Bg4#. That's the Stafford trap." } },
+        'h5 | Black prepares ...Ng4.',
+        'c3 [Nc3 Nd2] | Prepare d4 to block the bishop\'s line to f2. Finish developing before you castle.',
+      ],
+      end: 'You are a pawn up. Keep it simple: Be2, c3, d4, Nd2, then castle. Avoid pins like Bg5 while Black\'s pieces aim at f2.' },
+  ],
+},
+{
+  id: 'noahs-ark', name: "Noah's Ark trap", from: 'Ruy Lopez: ...a6, ...d6, ...b5',
+  idea: 'Black\'s pawns trap White\'s bishop on b3 with ...c5 and ...c4.',
+  drills: [
+    { id: 'attack', title: 'Attack (Black)', side: 'b',
+      intro: 'In the Ruy Lopez, push White\'s bishop to b3, then trap it.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nc6',
+        'Bb5 | The Ruy Lopez.', 'a6 | Ask the bishop what it wants.',
+        'Ba4', 'd6 | Guard e5.',
+        'd4 | White strikes in the centre.', 'b5 | Push the bishop back. It lands on b3 — remember that.',
+        'Bb3', 'Nxd4 | Trade in the centre.',
+        'Nxd4', 'exd4 | Take back.',
+        'Qxd4? | White takes back the pawn. This is the mistake.',
+        'c5! | Kick the queen with tempo.',
+        'Qd5 | The queen attacks your rook on a8.',
+        'Be6 | Attack the queen.',
+        'Qc6+', 'Bd7 | Block the check, attacking the queen again.',
+        'Qd5',
+        'c4! | The bishop on b3 is trapped: your pawns cover a4 and c4.',
+      ],
+      end: "Noah's Ark trap: after ...c5 and ...c4, the bishop on b3 has no squares. White should not take on d4 with the queen here." },
+    { id: 'defend', title: 'Defend', side: 'w',
+      intro: 'In the Ruy Lopez your bishop ends up on b3. Don\'t let it get trapped.',
+      line: [
+        'e4', 'e5', 'Nf3', 'Nc6',
+        'Bb5 | The Ruy Lopez.', 'a6',
+        'Ba4', 'd6', 'd4', 'b5',
+        'Bb3 | Note your bishop on b3.', 'Nxd4',
+        'Nxd4', 'exd4',
+        { san: 'Bd5!', alts: ['c3'], note: 'Don\'t take with the queen. Attack the rook on a8 instead.',
+          bad: { Qxd4: "c5! — then ...c4 traps your bishop on b3. That's Noah's Ark." } },
+        'Rb8 | The rook steps away.',
+        'Bc6+ | Check.', 'Bd7',
+        'Bxd7+ | Trade bishops.', 'Qxd7',
+        'Qxd4 | Now take the pawn safely.',
+      ],
+      end: 'Material is equal and there\'s no trap. In the Ruy Lopez, after ...b5 your bishop lives on b3 — watch for ...c5 and ...c4.' },
+  ],
+},
+];
+
+function parsePly(x) {
+  if (typeof x !== 'string') return { alts: [], note: '', bad: {}, ...x };
+  const bar = x.indexOf(' | '), head = bar < 0 ? x : x.slice(0, bar), note = bar < 0 ? '' : x.slice(bar + 3);
+  const m = head.match(/^(\S+)(?:\s*\[([^\]]*)\])?\s*$/);
+  return { san: m[1], alts: m[2] ? m[2].trim().split(/\s+/) : [], note, bad: {} };
+}
+
+// ==== UI ====
+// Piece shapes after Colin M.L. Burnett's chess set (CC BY-SA 3.0).
+// Classes: bd body, dt detail lines, ey eyes, cr king's cross, mn black knight's mane highlight (colours set in CSS).
+const SVG = {
+  K: `<path class="cr" d="M22.5 6v6M19.5 9h6"/>
+      <path class="bd" d="M22.5 25c3-5 3-10 0-10s-3 5 0 10z"/>
+      <path class="bd" d="M12 37c6 3 15 3 21 0v-6c3-3 8-8 5-13-4-6-12-3-15.5 6.5C19 15 11 12 7 18c-3 5 2 10 5 13z"/>
+      <path class="dt" d="M12 31c6-3 15-3 21 0M12 34c6-2.5 15-2.5 21 0M12 37c6-2 15-2 21 0"/>`,
+  Q: `<circle class="bd" cx="6" cy="12" r="2.5"/><circle class="bd" cx="14" cy="9" r="2.5"/><circle class="bd" cx="22.5" cy="8" r="2.5"/>
+      <circle class="bd" cx="31" cy="9" r="2.5"/><circle class="bd" cx="39" cy="12" r="2.5"/>
+      <path class="bd" d="M9 26c8.5-2 19-2 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5z"/>
+      <path class="bd" d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/>
+      <path class="dt" d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0"/>`,
+  R: `<path class="bd" stroke-linecap="butt" d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/>
+      <path class="bd" d="M34 14l-3 3H14l-3-3"/>
+      <path class="bd" stroke-linecap="butt" stroke-linejoin="miter" d="M31 17v12.5H14V17"/>
+      <path class="bd" d="M31 29.5l1.5 2.5h-20l1.5-2.5"/>
+      <path class="dt" stroke-linejoin="miter" d="M11 14h23"/>`,
+  B: `<path class="bd" stroke-linecap="butt" d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/>
+      <path class="bd" stroke-linecap="butt" d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/>
+      <path class="bd" stroke-linecap="butt" d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/>
+      <path class="dt" stroke-linejoin="miter" d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5"/>`,
+  N: `<path class="bd" d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/>
+      <path class="bd" d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/>
+      <path class="ey" d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0z"/>
+      <path class="ey" d="M15 15.5a.5 1.5 0 1 1-1 0 .5 1.5 0 1 1 1 0z" transform="matrix(.866 .5 -.5 .866 9.693 -5.173)"/>
+      <path class="mn" d="M24.55 10.4l-.45 1.45.5.15c3.15 1 5.65 2.49 7.9 6.75S35.75 29.06 35.25 39l-.05.5h2.25l.05-.5c.5-10.06-.88-16.85-3.25-21.34-2.37-4.49-5.79-6.64-9.19-7.16l-.51-.1z"/>`,
+  P: `<path class="bd" d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03C15.41 27.09 11 31.58 11 39.5h23c0-7.92-4.41-12.41-7.41-13.47C28.06 24.84 29 23.03 29 21c0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z"/>`,
+};
+const PIECE_NAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
+const $ = id => document.getElementById(id);
+
+// ---- every drill in one list, and saved progress ----
+const ALL = TRAPS.flatMap(t => t.drills.map(d => ({ trap: t, drill: d, key: t.id + '/' + d.id })));
+const STORE = 'trap-trainer-progress';
+let prog = {};
+try { prog = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { prog = {}; }
+const saveProg = () => { try { localStorage.setItem(STORE, JSON.stringify(prog)); } catch (e) { /* private mode: progress lasts this visit */ } };
+const level = key => (prog[key] ? prog[key].lv : 0);
+const dotsHTML = lv => '<b>' + '●'.repeat(lv) + '</b>' + '○'.repeat(3 - lv);
+// Weakest drill: fewest dots, then fewest runs, then first in the list.
+function weakest() {
+  let best = null;
+  for (const x of ALL) {
+    const lv = level(x.key), runs = prog[x.key] ? prog[x.key].runs : 0;
+    if (!best || lv < best.lv || (lv === best.lv && runs < best.runs)) best = { key: x.key, lv, runs };
+  }
+  return best.key;
+}
+
+// ---- hub ----
+function showHub() {
+  stopDrill();
+  $('view').hidden = true; $('hub').hidden = false;
+  document.title = 'Trap Trainer';
+  const learned = ALL.filter(x => level(x.key) === 3).length;
+  $('count').textContent = `${learned} of ${ALL.length} drills learned`;
+  $('cards').innerHTML = TRAPS.map(t => `
+    <div class="card"><h3>${t.name}</h3><div class="from">${t.from}</div><p>${t.idea}</p>
+      ${t.drills.map(d => `<div class="drow"><a href="#${t.id}/${d.id}">${d.title}</a><span class="dots">${dotsHTML(level(t.id + '/' + d.id))}</span></div>`).join('')}
+    </div>`).join('');
+}
+$('weak').onclick = () => { location.hash = weakest(); };
+$('reset').onclick = () => { if (confirm('Reset all progress?')) { prog = {}; saveProg(); showHub(); } };
+
+// ---- board ----
+const board = $('board');
+const cells = [];                 // visual cells in DOM order (row 0 = top)
+let sqEl = [], flip = false;      // sqEl[square] = its cell, depends on flip
+for (let v = 0; v < 64; v++) {
+  const d = document.createElement('div');
+  d.className = 'sq ' + (((v >> 3) + (v & 7)) % 2 ? 'd' : 'l');
+  cells.push(d); board.appendChild(d);
+}
+const visual = s => (flip ? [s >> 3, 7 - (s & 7)] : [7 - (s >> 3), s & 7]);   // [row, col] on screen
+function layoutSquares() {
+  sqEl = [];
+  cells.forEach((d, v) => {
+    const row = v >> 3, col = v & 7, s = flip ? row * 8 + (7 - col) : (7 - row) * 8 + col;
+    sqEl[s] = d;
+    d.querySelectorAll('.co').forEach(c => c.remove());
+    if (row === 7) d.insertAdjacentHTML('beforeend', `<span class="co f">${FILES[s & 7]}</span>`);
+    if (col === 0) d.insertAdjacentHTML('beforeend', `<span class="co r">${(s >> 3) + 1}</span>`);
+  });
+}
+function place(el, s) { const [r, c] = visual(s); el.style.transform = `translate(${c * 100}%, ${r * 100}%)`; }
+function pieceEl(p) {
+  const el = document.createElement('div');
+  el.className = 'pc ' + colorOf(p);
+  el.innerHTML = `<svg viewBox="0 0 45 45"><g>${SVG[p.toUpperCase()]}</g></svg>`;
+  board.appendChild(el); return el;
+}
+let pcAt = Array(64).fill(null);  // the piece element standing on each square
+function rebuild() {              // draw all pieces from the position, without animation
+  pcAt.forEach(e => e && e.remove());
+  pcAt = Array(64).fill(null);
+  G.st.b.forEach((p, s) => {
+    if (!p) return;
+    const e = pieceEl(p); e.style.transition = 'none'; place(e, s); pcAt[s] = e;
+    void e.offsetWidth; e.style.transition = '';
+  });
+}
+function animate(st, m) {         // slide the pieces for move m played from position st
+  const el = pcAt[m.from], capSq = m.flag === 'e' ? m.to + (st.turn === 'w' ? -8 : 8) : m.to;
+  const cap = pcAt[capSq];
+  if (cap) { pcAt[capSq] = null; setTimeout(() => cap.remove(), 200); }
+  pcAt[m.from] = null; pcAt[m.to] = el;
+  el.classList.add('top'); place(el, m.to); setTimeout(() => el.classList.remove('top'), 220);
+  if (m.promo) el.innerHTML = `<svg viewBox="0 0 45 45"><g>${SVG[m.promo.toUpperCase()]}</g></svg>`;
+  const rook = m.flag === 'k' ? [m.to + 1, m.to - 1] : m.flag === 'q' ? [m.to - 2, m.to + 1] : null;
+  if (rook) { const r = pcAt[rook[0]]; pcAt[rook[0]] = null; pcAt[rook[1]] = r; place(r, rook[1]); }
+}
+function render() {
+  const tg = G.sel >= 0 ? legal(G.st).filter(m => m.from === G.sel) : [];
+  const chk = inCheck(G.st) ? kingSq(G.st.b, G.st.turn) : -1;
+  for (let s = 0; s < 64; s++) {
+    const c = sqEl[s].classList, t = tg.find(m => m.to === s);
+    c.toggle('last', !!G.last && (G.last.from === s || G.last.to === s));
+    c.toggle('sel', s === G.sel);
+    c.toggle('hint', G.hint.includes(s));
+    c.toggle('dot', !!t && !t.cap);
+    c.toggle('ring', !!t && !!t.cap);
+    c.toggle('check', s === chk);
+  }
+}
+
+// ---- drill ----
+let G = null;
+const later = (fn, ms) => { const g = G.gen; setTimeout(() => { if (G && G.gen === g) fn(); }, ms); };
+function stopDrill() { if (G) G.gen++; }
+const sideName = c => (c === 'w' ? 'White' : 'Black');
+const moveLabel = (st, s) => `${st.full}${st.turn === 'w' ? '.' : '...'} ${s}`;
+function setStatus(cls, html) { const el = $('status'); el.className = cls; el.innerHTML = html; }
+
+function startDrill(key) {
+  const x = ALL.find(a => a.key === key);
+  if (!x) { location.hash = ''; return; }
+  stopDrill();
+  const gen = G ? G.gen + 1 : 1;
+  G = { ...x, plies: x.drill.line.map(parsePly), setup: x.drill.setup || 0, side: x.drill.side,
+        i: 0, st: parseFEN(START_FEN), sans: [], feed: [], mistakes: 0, tries: 0, missed: false,
+        busy: true, done: false, last: null, sel: -1, hint: [], gen };
+  $('hub').hidden = true; $('view').hidden = false;
+  document.title = `${x.trap.name} · ${x.drill.title}`;
+  $('dname').textContent = x.trap.name;
+  $('dtitle').textContent = x.drill.title;
+  $('who').textContent = `You play ${sideName(G.side)}`;
+  $('intro').textContent = x.drill.intro;
+  $('result').hidden = true; $('tools').hidden = false;
+  if (flip !== (G.side === 'b')) { flip = G.side === 'b'; layoutSquares(); }
+  rebuild(); render(); showMoves(); showFeed();
+  setStatus('', G.setup ? 'Setting up the position…' : '');
+  later(step, 600);
+}
+
+// Play move m on the board and in the move list. `label` is how the move is written (may include ! or ?).
+function play(m, label) {
+  const before = G.st;
+  animate(before, m);
+  G.sans.push(label);
+  G.st = make(before, m); G.last = m; G.sel = -1;
+  render(); showMoves();
+  return before;
+}
+function showMoves() {
+  let h = '';
+  G.sans.forEach((s, k) => {
+    if (k % 2 === 0) h += `${k / 2 + 1}.&nbsp;`;
+    h += `<span${k === G.sans.length - 1 ? ' class="cur"' : ''}>${s}</span> `;
+  });
+  $('moves').innerHTML = h || '&nbsp;';
+}
+function addFeed(cls, label, note) {
+  G.feed.push(`<p class="${cls}"><b>${label}</b>${note ? ' ' + note : ''}</p>`);
+  showFeed();
+}
+function showFeed(extra = '') { $('feed').innerHTML = G.feed.slice(-2).join('') + extra; }
+
+// What happens at ply i: a setup move, the opponent's move, or the user's turn.
+function step() {
+  if (G.i >= G.plies.length) return finish();
+  const p = G.plies[G.i];
+  if (G.i < G.setup) {
+    play(fromSan(G.st, p.san), p.san); G.i++;
+    later(step, 400); return;
+  }
+  if (G.st.turn !== G.side) {
+    if (G.i === G.setup) setStatus('', '');
+    later(() => {
+      const st = G.st;
+      play(fromSan(st, p.san), p.san); G.i++;
+      addFeed('opp', moveLabel(st, p.san), p.note);
+      later(step, 300);
+    }, G.i === G.setup ? 200 : 600);
+    return;
+  }
+  G.busy = false; G.tries = 0; G.missed = false; G.hint = [];
+  if (!$('status').classList.contains('ok') || G.i === G.setup) setStatus('', 'Your move');
+  else setStatus('ok', $('status').innerHTML + ' &nbsp;<span style="color:var(--text)">Your move</span>');
+  render();
+}
+
+function mateIn1(st) { const ms = legal(st); return ms.find(m => isMate(make(st, m))) || null; }
+
+function userMove(m) {
+  const p = G.plies[G.i], st = G.st, ms = legal(st), s = san(st, m, ms), c = cleanSan(s);
+  G.sel = -1;
+  const badKey = Object.keys(p.bad).find(k => cleanSan(k) === c);
+  if (badKey) return wrong(m, s, p.bad[badKey]);
+  if (p.any) {
+    const nx = make(st, m), mate = mateIn1(nx);
+    if (mate) return wrong(m, s, `${san(nx, mate)} — that allows mate in one.`);
+    return correct(m, s, p.note);
+  }
+  if (c === cleanSan(p.san)) return correct(m, p.san, p.note);
+  if (p.alts.some(a => cleanSan(a) === c)) {
+    setStatus('alt', `${s} is also a good move, but this drill practises a different one. Try again.`);
+    render(); return;
+  }
+  wrong(m, s, null);
+}
+function correct(m, label, note) {
+  G.busy = true; G.hint = [];
+  const st = play(m, label); G.i++;
+  setStatus('ok', '✓ ' + (G.tries ? 'Right.' : 'Good.'));
+  addFeed('you', moveLabel(st, label), note);
+  later(step, 250);
+}
+function countMistake() { if (!G.missed) { G.missed = true; G.mistakes++; } G.tries++; }
+// Hints get stronger: 1st miss "try again", 2nd shows which piece, 3rd shows the move.
+function hintText() {
+  const p = G.plies[G.i];
+  if (p.any) return G.tries >= 2 ? ` Any safe move works here — just not ${Object.keys(p.bad).join(' or ')}.` : ' Try again.';
+  const m = fromSan(G.st, p.san);
+  if (G.tries >= 3) { G.hint = [m.from, m.to]; return ` The move is <b>${p.san.replace(/[!?]/g, '')}</b>.`; }
+  if (G.tries === 2) { G.hint = [m.from]; return ` Hint: move your ${PIECE_NAME[m.p.toUpperCase()]}.`; }
+  return ' Try again.';
+}
+function wrong(m, s, text) {
+  countMistake();
+  if (!text) { setStatus('bad', `✗ ${s} is not the move here.` + hintText()); render(); return; }
+  // A known mistake: play it, show the punishment on the board, then take it all back.
+  G.busy = true;
+  const dash = text.indexOf(' — '), toks = text.slice(0, dash).split(/\s+/).filter(Boolean);
+  const saved = { st: G.st, last: G.last, sans: G.sans.slice() };
+  setStatus('bad', `✗ ${s}? &nbsp;${text}`);
+  play(m, s + '?');
+  let k = 0;
+  const next = () => {
+    if (k < toks.length) { play(fromSan(G.st, toks[k]), toks[k]); k++; later(next, 800); return; }
+    later(() => {
+      G.st = saved.st; G.last = saved.last; G.sans = saved.sans; G.busy = false;
+      rebuild(); showMoves();
+      setStatus('bad', `✗ ${s}? &nbsp;${text}` + hintText()); render();
+    }, 1600);
+  };
+  later(next, 700);
+}
+function hintButton() {
+  if (!G || G.busy || G.done) return;
+  countMistake(); G.tries = Math.max(G.tries, 2);
+  setStatus('alt', hintText().trim() + ' (counts as a mistake)'); render();
+}
+
+function finish() {
+  G.done = true; G.busy = true;
+  const clean = G.mistakes === 0, rec = prog[G.key] || { lv: 0, runs: 0 };
+  rec.runs++; rec.lv = clean ? Math.min(3, rec.lv + 1) : Math.max(0, rec.lv - 1);
+  prog[G.key] = rec; saveProg();
+  const r = $('result');
+  r.querySelector('.rt').textContent = clean ? 'Clean run ✓' : `${G.mistakes} mistake${G.mistakes > 1 ? 's' : ''}`;
+  r.querySelector('.rt').className = 'rt' + (clean ? ' ok' : '');
+  r.querySelector('.dots').innerHTML = dotsHTML(rec.lv) + (rec.lv === 3 ? ' &nbsp;learned' : '');
+  r.querySelector('p').textContent = G.drill.end;
+  r.hidden = false; $('tools').hidden = true;
+  if (!$('status').classList.contains('ok')) setStatus('', '');
+  else setStatus('ok', '✓ Done.');
+}
+function nextDrill() {
+  const k = ALL.findIndex(a => a.key === G.key);
+  location.hash = ALL[(k + 1) % ALL.length].key;
+}
+
+// ---- input: click a piece then a square, or drag ----
+let drag = null;
+function sqAt(e) {
+  const r = board.getBoundingClientRect();
+  const col = Math.floor((e.clientX - r.left) / r.width * 8), row = Math.floor((e.clientY - r.top) / r.height * 8);
+  if (col < 0 || col > 7 || row < 0 || row > 7) return -1;
+  return flip ? row * 8 + (7 - col) : (7 - row) * 8 + col;
+}
+const myTurn = () => G && !G.busy && !G.done && G.st.turn === G.side;
+function moveTo(from, to) {       // the legal move from -> to (pawn promotions become a queen), or null
+  const ms = legal(G.st).filter(m => m.from === from && m.to === to);
+  return ms.find(m => !m.promo || m.promo.toUpperCase() === 'Q') || null;
+}
+board.addEventListener('pointerdown', e => {
+  if (!myTurn() || e.button > 0) return;
+  const s = sqAt(e);
+  if (G.sel >= 0) { const m = moveTo(G.sel, s); if (m) { userMove(m); return; } }
+  if (G.st.b[s] && colorOf(G.st.b[s]) === G.side) {
+    G.sel = s; render();
+    drag = { el: pcAt[s], from: s, x: e.clientX, y: e.clientY, moved: false };
+    board.setPointerCapture(e.pointerId);
+  } else { G.sel = -1; render(); }
+});
+board.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+  drag.moved = true;
+  const r = board.getBoundingClientRect(), half = r.width / 16;
+  drag.el.classList.add('drag');
+  drag.el.style.transform = `translate(${e.clientX - r.left - half}px, ${e.clientY - r.top - half}px)`;
+});
+board.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved) return;
+  const s = sqAt(e), m = myTurn() && s !== d.from ? moveTo(d.from, s) : null;
+  d.el.classList.remove('drag');
+  if (m) { d.el.style.transition = 'none'; userMove(m); void d.el.offsetWidth; d.el.style.transition = ''; }
+  if (pcAt[d.from] === d.el) place(d.el, d.from);   // the piece didn't move: put it back
+});
+
+$('again').onclick = $('restart').onclick = () => startDrill(G.key);
+$('next').onclick = nextDrill;
+$('home').onclick = () => { location.hash = ''; };
+$('hintBtn').onclick = hintButton;
+addEventListener('keydown', e => {
+  if ($('view').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape') location.hash = '';
+  else if (k === 'r') startDrill(G.key);
+  else if (k === 'n' && G.done) nextDrill();
+  else if (k === 'h') hintButton();
+});
+
+// ---- routing: #trap/drill opens a drill, anything else shows the hub ----
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (ALL.some(a => a.key === h)) startDrill(h); else showHub();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+layoutSquares();
+route();
+</script>
+</body>
+</html>
